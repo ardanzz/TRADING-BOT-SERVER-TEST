@@ -598,13 +598,16 @@
             const idx = state.positions.findIndex(p => p.id === posId);
             if (idx === -1) return;
             const pos = state.positions[idx];
-            const diffPct = (state.currentPrice - pos.entryPrice) / pos.entryPrice;
+            const exitPrice = pos.symbol === state.symbol
+                ? state.currentPrice
+                : (pos.symbol === 'BTC' && state.serverPrice > 0 ? state.serverPrice : pos.entryPrice);
+            const diffPct = (exitPrice - pos.entryPrice) / pos.entryPrice;
             const pnl = (pos.side === 'LONG' ? diffPct : -diffPct) * pos.margin * pos.leverage;
             state.balance += pos.margin + pnl;
             state.totalTrades += 1;
             if (pnl > 0) state.winningTrades += 1;
             state.realizedPnlTotal += pnl;
-            state.history.unshift({ time: new Date().toLocaleTimeString('id-ID', { hour12: false }), symbol: pos.symbol, side: pos.side, entryPrice: pos.entryPrice, exitPrice: state.currentPrice, source: `${pos.source} (${reason})`, pnl });
+            state.history.unshift({ time: new Date().toLocaleTimeString('id-ID', { hour12: false }), symbol: pos.symbol, side: pos.side, entryPrice: pos.entryPrice, exitPrice, source: `${pos.source} (${reason})`, pnl });
             state.positions.splice(idx, 1);
             addLog(`Tutup ${pos.side} ${pos.symbol} (${reason}) | PnL: ${pnl >= 0 ? '+' : ''}${formatUSD(pnl)}`, pnl >= 0 ? 'buy' : 'sell');
             renderPositions(); renderHistory(); updateWalletUI(); saveState();
@@ -623,7 +626,7 @@
             tbody.innerHTML = state.positions.map(p => {
                 const cur = p.symbol === state.symbol
                     ? state.currentPrice
-                    : (p.symbol === 'BTC' && state.serverPrice > 0 ? state.serverPrice : p.entryPrice);
+                    : (p.symbol === 'BTC' && state.serverPrice > 1000 ? state.serverPrice : p.entryPrice);
                 const diffPct = (cur - p.entryPrice) / p.entryPrice;
                 const pnl = (p.side === 'LONG' ? diffPct : -diffPct) * p.margin * p.leverage;
                 const roe = (pnl / p.margin) * 100;

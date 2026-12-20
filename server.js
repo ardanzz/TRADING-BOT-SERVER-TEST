@@ -141,7 +141,7 @@ app.post('/api/config', (req, res) => {
     res.json({ ok: true, config: CONFIG });
 });
 
-app.get('/', (req, res) => {
+app.get('/', (req, res) => { ... });
 // ... existing code ...
 // Mulai server & loop bot
 loadState();

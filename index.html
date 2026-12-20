@@ -377,7 +377,7 @@
         lucide.createIcons();
 
         const INITIAL_BALANCE = 10000;
-        const BASE_PRICES = { BTC: 94500, ETH: 3320, SOL: 215, BNB: 680 };
+        const BASE_PRICES = { BTC: 94500, ETH: 3320, SOL: 60, BNB: 680 };
         const STORAGE_KEY = 'cryptobot_pro_v2_state';
 
         const state = {
@@ -547,6 +547,11 @@
         }
 
         async function fetchCandles(provider, sym, tf, limit = 100) {
+            if (provider === 'SERVER_PROXY') {
+                const j = await fetchJson(`/api/candles?symbol=${sym}&tf=${tf}&limit=${limit}`, 6000);
+                if (!j.ok || !Array.isArray(j.candles) || !j.candles.length) throw new Error('Server proxy error');
+                return j.candles;
+            }
             if (provider === 'CRYPTOCOMPARE') {
                 const endpoint = tf === '1h' ? 'histohour' : 'histominute';
                 const agg = tf === '5m' ? 5 : tf === '15m' ? 15 : 1;
@@ -638,7 +643,7 @@
 
         async function loadInitialMarketData() {
             document.getElementById('chartLoading').classList.remove('hidden');
-            const providers = ['CRYPTOCOMPARE', 'OKX', 'BYBIT'];
+            const providers = ['SERVER_PROXY', 'CRYPTOCOMPARE', 'OKX', 'BYBIT'];
             for (const p of providers) {
                 try {
                     const candles = await fetchCandles(p, state.symbol, state.timeframe, 100);

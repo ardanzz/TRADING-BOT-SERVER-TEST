@@ -143,6 +143,82 @@ async function fetchCandlesMultiAPI(sym = CONFIG.symbol) {
     throw new Error('Semua API eksternal gagal dijangkau.');
 }
 
+// Endpoint proxy agar browser selalu mendapat harga asli tanpa terblokir ISP/CORS
+app.get('/api/candles', async (req, res) => {
+    const sym = (req.query.symbol || CONFIG.symbol).toUpperCase();
+    const tf = req.query.tf || '1m';
+    const limit = Math.min(parseInt(req.query.limit, 10) || 100, 200);
+
+    // 1. Binance (sering lancar dari server cloud Railway)
+    try {
+        const iv = tf === '1h' ? '1h' : tf;
+        const r = await fetch(`https://api.binance.com/api/v3/klines?symbol=${sym}USDT&interval=${iv}&limit=${limit}`);
+        if (r.ok) {
+            const j = await r.json();
+            if (Array.isArray(j) && j.length) {
+                const candles = j.map(d => ({
+                    time: Math.floor(Number(d[0]) / 1000),
+                    open: parseFloat(d[1]),
+                    high: parseFloat(d[2]),
+                    low: parseFloat(d[3]),
+                    close: parseFloat(d[4])
+                }));
+                return res.json({ ok: true, provider: 'BINANCE', candles });
+            }
+        }
+    } catch (e) {}
+
+    // 2. OKX
+    try {
+        const bar = tf === '1h' ? '1H' : tf;
+        const r = await fetch(`https://www.okx.com/api/v5/market/candles?instId=${sym}-USDT&bar=${bar}&limit=${limit}`);
+        const j = await r.json();
+        if (j.code === '0' && j.data?.length) {
+            const candles = j.data.map(d => ({
+                time: Math.floor(Number(d[0]) / 1000),
+                open: parseFloat(d[1]),
+                high: parseFloat(d[2]),
+                low: parseFloat(d[3]),
+                close: parseFloat(d[4])
+            })).reverse();
+            return res.json({ ok: true, provider: 'OKX', candles });
+        }
+    } catch (e) {}
+
+    // 3. Bybit
+    try {
+        const iv = tf === '1m' ? '1' : tf === '5m' ? '5' : tf === '15m' ? '15' : '60';
+        const r = await fetch(`https://api.bybit.com/v5/market/kline?category=spot&symbol=${sym}USDT&interval=${iv}&limit=${limit}`);
+        const j = await r.json();
+        if (j.retCode === 0 && j.result?.list?.length) {
+            const candles = j.result.list.map(d => ({
+                time: Math.floor(Number(d[0]) / 1000),
+                open: parseFloat(d[1]),
+                high: parseFloat(d[2]),
+                low: parseFloat(d[3]),
+                close: parseFloat(d[4])
+            })).reverse();
+            return res.json({ ok: true, provider: 'BYBIT', candles });
+        }
+    } catch (e) {}
+
+    // 4. CryptoCompare
+    try {
+        const endpoint = tf === '1h' ? 'histohour' : 'histominute';
+        const agg = tf === '5m' ? 5 : tf === '15m' ? 15 : 1;
+        const r = await fetch(`https://min-api.cryptocompare.com/data/v2/${endpoint}?fsym=${sym}&tsym=USDT&limit=${limit}&aggregate=${agg}`);
+        const j = await r.json();
+        if (j.Response === 'Success' && j.Data?.Data?.length) {
+            const candles = j.Data.Data.map(d => ({
+                time: d.time, open: d.open, high: d.high, low: d.low, close: d.close
+            }));
+            return res.json({ ok: true, provider: 'CRYPTOCOMPARE', candles });
+        }
+    } catch (e) {}
+
+    res.status(502).json({ ok: false, error: 'Semua API pasar gagal dijangkau dari server.' });
+});
+
 // ===========================
 // LOGIKA BOT 24 JAM
 // ===========================

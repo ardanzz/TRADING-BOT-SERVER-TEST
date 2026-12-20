@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CryptoBot Pro - Realtime Futures Demo & AI Trading Bot</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Lightweight Charts (TradingView Engine) -->
+    <script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        bgMain: '#0b0e11',
+                        bgCard: '#161a1e',
+                        bgHover: '#1e2329',
+                        borderSubtle: '#2b3139',
+                        accentGreen: '#0ecb81',
+                        accentRed: '#f6465d',
+                        accentYellow: '#fcd535',
+                        textPrimary: '#eaecef',
+                        textSecondary: '#848e9c',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { background-color: #0b0e11; color: #eaecef; overflow-x: hidden; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0b0e11; }
+        ::-webkit-scrollbar-thumb { background: #2b3139; border-radius: 4px; }
+        .pulse-dot { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+        .flash-green { animation: flashGreen 0.5s ease-out; }
+        .flash-red { animation: flashRed 0.5s ease-out; }
+        @keyframes flashGreen { 0% { background-color: rgba(14, 203, 129, 0.35); } 100% { background-color: transparent; } }
+        @keyframes flashRed { 0% { background-color: rgba(246, 70, 93, 0.35); } 100% { background-color: transparent; } }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased">
+
+    <!-- Header -->
+    <header class="bg-bgCard border-b border-borderSubtle sticky top-0 z-30">
+        <div class="max-w-[1600px] mx-auto px-4 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-lg bg-accentYellow flex items-center justify-center text-bgMain font-bold shadow-lg shadow-accentYellow/20">
+                        <i data-lucide="bot" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-bold text-base leading-tight tracking-tight flex items-center gap-1.5">
+                            CryptoBot <span class="text-accentYellow">PRO</span>
+                            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-bgHover border border-borderSubtle text-textSecondary">24/7 MULTI-API</span>
+                        </h1>
+                        <div class="flex items-center gap-1.5 text-[11px] text-textSecondary">
+                            <span id="statusDot" class="w-2 h-2 rounded-full bg-accentYellow pulse-dot"></span>
+                            <span id="statusText">Menghubungkan ke CryptoCompare / OKX...</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Pair Selector -->
+                <div class="hidden md:flex items-center bg-bgMain rounded-lg p-1 border border-borderSubtle">
+                    <button onclick="switchPair('BTC')" id="btn-BTC" class="pair-btn px-3 py-1 rounded-md text-xs font-semibold bg-bgHover text-textPrimary transition">BTC/USDT</button>
+                    <button onclick="switchPair('ETH')" id="btn-ETH" class="pair-btn px-3 py-1 rounded-md text-xs font-semibold text-textSecondary hover:text-textPrimary transition">ETH/USDT</button>
+                    <button onclick="switchPair('SOL')" id="btn-SOL" class="pair-btn px-3 py-1 rounded-md text-xs font-semibold text-textSecondary hover:text-textPrimary transition">SOL/USDT</button>
+                    <button onclick="switchPair('BNB')" id="btn-BNB" class="pair-btn px-3 py-1 rounded-md text-xs font-semibold text-textSecondary hover:text-textPrimary transition">BNB/USDT</button>
+                </div>
+            </div>
+
+            <!-- Live Price Ticker -->
+            <div class="hidden lg:flex items-center gap-6">
+                <div>
+                    <div class="text-[11px] text-textSecondary">Harga Pasar (Live)</div>
+                    <div id="headerPrice" class="font-mono font-bold text-lg text-textPrimary">--.--</div>
+                </div>
+                <div>
+                    <div class="text-[11px] text-textSecondary">Perubahan 24j</div>
+                    <div id="headerChange" class="font-mono font-medium text-sm text-textSecondary">--%</div>
+                </div>
+                <div>
+                    <div class="text-[11px] text-textSecondary">Tertinggi 24j</div>
+                    <div id="headerHigh" class="font-mono font-medium text-sm text-textPrimary">--</div>
+                </div>
+                <div>
+                    <div class="text-[11px] text-textSecondary">Terendah 24j</div>
+                    <div id="headerLow" class="font-mono font-medium text-sm text-textPrimary">--</div>
+                </div>
+            </div>
+
+            <!-- Wallet -->
+            <div class="flex items-center gap-3">
+                <div class="text-right">
+                    <div class="text-[11px] text-textSecondary">Saldo Demo (USDT)</div>
+                    <div id="walletEquity" class="font-mono font-bold text-sm sm:text-base text-accentYellow">$10,000.00</div>
+                </div>
+                <button onclick="resetDemoAccount()" title="Reset Saldo ke $10,000" class="p-2 rounded-lg bg-bgMain border border-borderSubtle hover:bg-bgHover text-textSecondary hover:text-textPrimary transition">
+                    <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Mobile Pair Selector -->
+        <div class="md:hidden flex items-center gap-2 px-4 pb-2 overflow-x-auto">
+            <button onclick="switchPair('BTC')" class="mobile-pair-btn px-3 py-1 rounded-md text-xs font-semibold bg-bgHover text-textPrimary whitespace-nowrap">BTC/USDT</button>
+            <button onclick="switchPair('ETH')" class="mobile-pair-btn px-3 py-1 rounded-md text-xs font-semibold text-textSecondary whitespace-nowrap">ETH/USDT</button>
+            <button onclick="switchPair('SOL')" class="mobile-pair-btn px-3 py-1 rounded-md text-xs font-semibold text-textSecondary whitespace-nowrap">SOL/USDT</button>
+            <button onclick="switchPair('BNB')" class="mobile-pair-btn px-3 py-1 rounded-md text-xs font-semibold text-textSecondary whitespace-nowrap">BNB/USDT</button>
+            <div class="ml-auto font-mono font-bold text-sm text-accentGreen" id="mobilePrice">--</div>
+        </div>
+    </header>
+
+    <!-- Main Layout -->
+    <main class="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+        
+        <!-- Left Column: Chart & Positions -->
+        <div class="lg:col-span-8 flex flex-col gap-4">
+            <!-- Chart Card -->
+            <div class="bg-bgCard border border-borderSubtle rounded-xl overflow-hidden flex flex-col">
+                <div class="px-4 py-2.5 border-b border-borderSubtle flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-3">
+                        <span class="font-bold text-sm" id="chartPairTitle">BTC/USDT Perpetual</span>
+                        <div class="flex items-center bg-bgMain rounded-lg p-0.5 border border-borderSubtle text-xs">
+                            <button onclick="switchTimeframe('1m')" id="tf-1m" class="tf-btn px-2 py-1 rounded bg-bgHover text-textPrimary font-medium">1m</button>
+                            <button onclick="switchTimeframe('5m')" id="tf-5m" class="tf-btn px-2 py-1 rounded text-textSecondary hover:text-textPrimary font-medium">5m</button>
+                            <button onclick="switchTimeframe('15m')" id="tf-15m" class="tf-btn px-2 py-1 rounded text-textSecondary hover:text-textPrimary font-medium">15m</button>
+                            <button onclick="switchTimeframe('1h')" id="tf-1h" class="tf-btn px-2 py-1 rounded text-textSecondary hover:text-textPrimary font-medium">1h</button>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 text-xs font-mono">
+                        <span class="px-2 py-0.5 rounded bg-bgMain border border-borderSubtle text-blue-400">EMA9: <span id="valEma9">--</span></span>
+                        <span class="px-2 py-0.5 rounded bg-bgMain border border-borderSubtle text-purple-400">EMA21: <span id="valEma21">--</span></span>
+                        <span class="px-2 py-0.5 rounded bg-bgMain border border-borderSubtle text-accentYellow">RSI(14): <span id="valRsi">--</span></span>
+                    </div>
+                </div>
+                <div id="chartContainer" class="w-full h-[360px] sm:h-[420px] relative">
+                    <div id="chartLoading" class="absolute inset-0 flex items-center justify-center bg-bgCard/80 z-10">
+                        <div class="flex flex-col items-center gap-2 text-textSecondary text-sm">
+                            <div class="w-6 h-6 border-2 border-accentYellow border-t-transparent rounded-full animate-spin"></div>
+                            <span>Memuat data pasar real-time...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Positions & History -->
+            <div class="bg-bgCard border border-borderSubtle rounded-xl overflow-hidden flex-1 flex flex-col min-h-[260px]">
+                <div class="px-4 border-b border-borderSubtle flex items-center justify-between">
+                    <div class="flex items-center gap-4">
+                        <button onclick="switchTab('positions')" id="tab-positions" class="py-3 text-sm font-semibold text-accentYellow border-b-2 border-accentYellow flex items-center gap-1.5">
+                            Posisi Aktif <span id="posCount" class="px-1.5 py-0.2 rounded-full text-[10px] bg-accentYellow/20 text-accentYellow">0</span>
+                        </button>
+                        <button onclick="switchTab('history')" id="tab-history" class="py-3 text-sm font-semibold text-textSecondary hover:text-textPrimary border-b-2 border-transparent">
+                            Riwayat Trading (<span id="histCount">0</span>)
+                        </button>
+                    </div>
+                    <div class="text-xs text-textSecondary font-mono">
+                        Win Rate: <span id="statWinRate" class="text-textPrimary font-semibold">0%</span> | PnL Total: <span id="statTotalPnl" class="text-textPrimary font-semibold">$0.00</span>
+                    </div>
+                </div>
+
+                <div id="panel-positions" class="overflow-x-auto flex-1">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="text-[11px] text-textSecondary border-b border-borderSubtle bg-bgMain/50">
+                                <th class="py-2.5 px-4 font-medium">Simbol / Arah</th>
+                                <th class="py-2.5 px-3 font-medium">Margin</th>
+                                <th class="py-2.5 px-3 font-medium">Harga Masuk</th>
+                                <th class="py-2.5 px-3 font-medium">Harga Pasar</th>
+                                <th class="py-2.5 px-3 font-medium">TP / SL</th>
+                                <th class="py-2.5 px-3 font-medium">Unrealized PnL (ROE%)</th>
+                                <th class="py-2.5 px-4 font-medium text-right">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="positionsBody" class="divide-y divide-borderSubtle text-xs font-mono">
+                            <tr><td colspan="7" class="py-10 text-center text-textSecondary font-sans">Belum ada posisi terbuka. Aktifkan <b>AI Bot</b> atau buka posisi manual.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div id="panel-history" class="hidden overflow-x-auto flex-1">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="text-[11px] text-textSecondary border-b border-borderSubtle bg-bgMain/50">
+                                <th class="py-2.5 px-4 font-medium">Waktu</th>
+                                <th class="py-2.5 px-3 font-medium">Simbol / Arah</th>
+                                <th class="py-2.5 px-3 font-medium">Masuk → Keluar</th>
+                                <th class="py-2.5 px-3 font-medium">Sumber</th>
+                                <th class="py-2.5 px-4 font-medium text-right">Realized PnL</th>
+                            </tr>
+                        </thead>
+                        <tbody id="historyBody" class="divide-y divide-borderSubtle text-xs font-mono">
+                            <tr><td colspan="5" class="py-10 text-center text-textSecondary font-sans">Belum ada riwayat transaksi.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column: AI Bot & Manual Trade -->
+        <div class="lg:col-span-4 flex flex-col gap-4">
+            <!-- AI Bot Card -->
+            <div class="bg-bgCard border border-borderSubtle rounded-xl p-4 flex flex-col gap-4 shadow-lg">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <div class="w-9 h-9 rounded-lg bg-accentYellow/15 border border-accentYellow/30 flex items-center justify-center text-accentYellow">
+                            <i data-lucide="cpu" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h2 class="font-bold text-sm">AI Trading Bot</h2>
+                            <p class="text-[11px] text-textSecondary">Otomatis 24 Jam (EMA + RSI)</p>
+                        </div>
+                    </div>
+                    <button id="botToggleBtn" onclick="toggleBot()" class="px-4 py-1.5 rounded-lg font-bold text-xs transition flex items-center gap-1.5 bg-accentGreen text-bgMain hover:brightness-110 shadow-md">
+                        <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+                        <span>AKTIFKAN BOT</span>
+                    </button>
+                </div>
+
+                <div class="bg-bgMain rounded-lg p-3 border border-borderSubtle flex flex-col gap-2">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-textSecondary flex items-center gap-1.5">
+                            <span id="botStatusDot" class="w-2 h-2 rounded-full bg-textSecondary"></span>
+                            Status Bot:
+                        </span>
+                        <span id="botStatusText" class="font-semibold text-textSecondary">STANDBY</span>
+                    </div>
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-textSecondary">Pembacaan Sinyal AI:</span>
+                        <span id="aiSignalBadge" class="px-2 py-0.5 rounded font-mono font-bold bg-bgHover text-textSecondary">MENGANALISIS...</span>
+                    </div>
+                    <div class="text-[11px] text-textSecondary leading-relaxed border-t border-borderSubtle pt-2 mt-1" id="aiReasonText">
+                        Menyiapkan indikator EMA9, EMA21, dan RSI(14)...
+                    </div>
+                </div>
+
+                <!-- Menu Tab: Pengaturan vs Prediksi & Plan -->
+                <div class="flex bg-bgMain p-1 rounded-lg border border-borderSubtle text-xs font-semibold">
+                    <button onclick="switchBotPanel('config')" id="botTab-config" class="flex-1 py-1.5 rounded-md bg-bgHover text-textPrimary transition">Pengaturan Bot</button>
+                    <button onclick="switchBotPanel('plan')" id="botTab-plan" class="flex-1 py-1.5 rounded-md text-textSecondary hover:text-textPrimary transition flex items-center justify-center gap-1">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-accentYellow"></i> Prediksi & Plan
+                    </button>
+                </div>
+
+                <div id="botPanel-config" class="flex flex-col gap-3">
+                    <div class="grid grid-cols-2 gap-3 text-xs">
+                        <div>
+                            <label class="text-textSecondary block mb-1">Margin / Trade (USDT)</label>
+                            <input id="botMargin" type="number" value="500" min="50" step="50" class="w-full bg-bgMain border border-borderSubtle rounded-lg px-3 py-2 font-mono text-textPrimary focus:outline-none focus:border-accentYellow">
+                        </div>
+                        <div>
+                            <label class="text-textSecondary block mb-1">Leverage Futures</label>
+                            <select id="botLeverage" class="w-full bg-bgMain border border-borderSubtle rounded-lg px-3 py-2 font-mono text-textPrimary focus:outline-none focus:border-accentYellow">
+                                <option value="5">5x</option>
+                                <option value="10" selected>10x</option>
+                                <option value="20">20x</option>
+                                <option value="50">50x</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="text-textSecondary block mb-1">Target Profit (TP %)</label>
+                            <input id="botTp" type="number" value="1.2" min="0.2" step="0.1" class="w-full bg-bgMain border border-borderSubtle rounded-lg px-3 py-2 font-mono text-accentGreen focus:outline-none focus:border-accentGreen">
+                        </div>
+                        <div>
+                            <label class="text-textSecondary block mb-1">Stop Loss (SL %)</label>
+                            <input id="botSl" type="number" value="0.6" min="0.2" step="0.1" class="w-full bg-bgMain border border-borderSubtle rounded-lg px-3 py-2 font-mono text-accentRed focus:outline-none focus:border-accentRed">
+                        </div>
+                    </div>
+
+                    <div class="text-xs">
+                        <label class="text-textSecondary block mb-1">Mode Strategi Bot</label>
+                        <select id="botMode" class="w-full bg-bgMain border border-borderSubtle rounded-lg px-3 py-2 text-textPrimary focus:outline-none focus:border-accentYellow">
+                            <option value="balanced" selected>Seimbang (EMA9/21 + RSI Filter)</option>
+                            <option value="aggressive">Agresif Scalping (Momentum Cepat)</option>
+                            <option value="conservative">Konservatif (Trend Kuat + RSI Ekstrem)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Panel Prediksi & Plan Bot ke Depan -->
+                <div id="botPanel-plan" class="hidden flex flex-col gap-3 text-xs">
+                    <div class="bg-bgMain border border-borderSubtle rounded-lg p-3 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-textSecondary">Bias Arah Kedepan</span>
+                            <span id="predBias" class="font-mono font-bold px-2 py-0.5 rounded bg-bgHover text-textSecondary">NETRAL</span>
+                        </div>
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-textSecondary">Keyakinan AI (Confidence)</span>
+                                <span id="predConfidenceText" class="font-mono font-bold text-accentYellow">50%</span>
+                            </div>
+                            <div class="w-full h-1.5 bg-bgHover rounded-full overflow-hidden">
+                                <div id="predConfidenceBar" class="h-full bg-accentYellow transition-all duration-500" style="width: 50%"></div>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 pt-1 font-mono text-[11px]">
+                            <div class="bg-bgCard p-2 rounded border border-borderSubtle text-center">
+                                <div class="text-textSecondary text-[10px]">Support</div>
+                                <div id="predSupport" class="font-bold text-accentGreen">--</div>
+                            </div>
+                            <div class="bg-bgCard p-2 rounded border border-borderSubtle text-center">
+                                <div class="text-textSecondary text-[10px]">Target</div>
+                                <div id="predTarget" class="font-bold text-accentYellow">--</div>
+                            </div>
+                            <div class="bg-bgCard p-2 rounded border border-borderSubtle text-center">
+                                <div class="text-textSecondary text-[10px]">Resistance</div>
+                                <div id="predResistance" class="font-bold text-accentRed">--</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-bgMain border border-borderSubtle rounded-lg p-3">
+                        <div class="text-[10px] uppercase tracking-wider text-textSecondary font-bold mb-1">Rencana Eksekusi (Bot Plan)</div>
+                        <p id="predPlanText" class="text-[11px] text-textPrimary leading-relaxed">
+                            Menganalisis struktur harga dan indikator untuk menyusun rencana trading berikutnya...
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Manual Trade Panel -->
+            <div class="bg-bgCard border border-borderSubtle rounded-xl p-4">
+                <h3 class="font-bold text-sm mb-3 flex items-center justify-between">
+                    <span>Eksekusi Manual</span>
+                    <span class="text-[11px] font-mono text-textSecondary">Tersedia: <span id="availBalance" class="text-textPrimary">$10,000.00</span></span>
+                </h3>
+                <div class="flex gap-2 mb-3">
+                    <input id="manualMargin" type="number" value="250" min="10" placeholder="Margin USDT" class="flex-1 bg-bgMain border border-borderSubtle rounded-lg px-3 py-2 text-xs font-mono text-textPrimary focus:outline-none focus:border-accentYellow">
+                    <select id="manualLeverage" class="bg-bgMain border border-borderSubtle rounded-lg px-2 py-2 text-xs font-mono text-textPrimary">
+                        <option value="5">5x</option>
+                        <option value="10" selected>10x</option>
+                        <option value="20">20x</option>
+                    </select>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <button onclick="openManualTrade('LONG')" class="py-2.5 rounded-lg bg-accentGreen hover:brightness-110 text-bgMain font-bold text-xs transition flex items-center justify-center gap-1.5">
+                        <i data-lucide="trending-up" class="w-4 h-4"></i> BUY / LONG
+                    </button>
+                    <button onclick="openManualTrade('SHORT')" class="py-2.5 rounded-lg bg-accentRed hover:brightness-110 text-white font-bold text-xs transition flex items-center justify-center gap-1.5">
+                        <i data-lucide="trending-down" class="w-4 h-4"></i> SELL / SHORT
+                    </button>
+                </div>
+            </div>
+
+            <!-- Activity Log -->
+            <div class="bg-bgCard border border-borderSubtle rounded-xl p-4 flex-1 flex flex-col min-h-[200px] max-h-[280px]">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="font-bold text-xs uppercase tracking-wider text-textSecondary flex items-center gap-1.5">
+                        <i data-lucide="terminal" class="w-3.5 h-3.5"></i> Log Keputusan AI Bot
+                    </h3>
+                    <button onclick="clearLogs()" class="text-[11px] text-textSecondary hover:text-textPrimary">Bersihkan</button>
+                </div>
+                <div id="botLogContainer" class="flex-1 overflow-y-auto bg-bgMain rounded-lg border border-borderSubtle p-2.5 font-mono text-[11px] space-y-1.5">
+                    <div class="text-textSecondary">[SYSTEM] Terminal siap. Menggunakan Multi-API (CryptoCompare / OKX / Bybit) tanpa Binance.</div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <div id="toast" class="fixed bottom-4 right-4 z-50 hidden px-4 py-3 rounded-xl bg-bgCard border border-borderSubtle shadow-2xl text-xs font-medium flex items-center gap-2 transition-all"></div>
+
+    <script>
+        lucide.createIcons();
+
+        const INITIAL_BALANCE = 10000;
+        const BASE_PRICES = { BTC: 94500, ETH: 3320, SOL: 215, BNB: 680 };
+        const STORAGE_KEY = 'cryptobot_pro_v2_state';
+
+        const state = {
+            symbol: 'BTC',
+            timeframe: '1m',
+            candles: [],
+            currentPrice: 0,
+            lastPrice: 0,
+            balance: INITIAL_BALANCE,
+            positions: [],
+            history: [],
+            totalTrades: 0,
+            winningTrades: 0,
+            realizedPnlTotal: 0,
+            botActive: false,
+            lastBotTradeTime: 0
+        };
+
+        let chart, candleSeries, ema9Series, ema21Series;
+        let pollInterval = null;
+        let activeProvider = 'CRYPTOCOMPARE';
+        let isSimulatedMode = false;
+
+        // ===========================
+        // PENYIMPANAN LOKAL (PERSISTENSI 24/7)
+        // ===========================
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                    balance: state.balance,
+                    positions: state.positions,
+                    history: state.history.slice(0, 50),
+                    totalTrades: state.totalTrades,
+                    winningTrades: state.winningTrades,
+                    realizedPnlTotal: state.realizedPnlTotal
+                }));
+            } catch (e) {}
+        }
+
+        function loadSavedState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return;
+                const d = JSON.parse(raw);
+                if (typeof d.balance === 'number') state.balance = d.balance;
+                if (Array.isArray(d.positions)) state.positions = d.positions;
+                if (Array.isArray(d.history)) state.history = d.history;
+                state.totalTrades = d.totalTrades || 0;
+                state.winningTrades = d.winningTrades || 0;
+                state.realizedPnlTotal = d.realizedPnlTotal || 0;
+            } catch (e) {}
+        }
+
+        // ===========================
+        // INISIALISASI CHART
+        // ===========================
+        function initChart() {
+            const container = document.getElementById('chartContainer');
+            chart = LightweightCharts.createChart(container, {
+                layout: { background: { color: '#161a1e' }, textColor: '#848e9c' },
+                grid: { vertLines: { color: '#2b3139' }, horzLines: { color: '#2b3139' } },
+                crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+                rightPriceScale: { borderColor: '#2b3139' },
+                timeScale: { borderColor: '#2b3139', timeVisible: true, secondsVisible: false }
+            });
+
+            candleSeries = chart.addCandlestickSeries({
+                upColor: '#0ecb81', downColor: '#f6465d',
+                borderVisible: false, wickUpColor: '#0ecb81', wickDownColor: '#f6465d'
+            });
+            ema9Series = chart.addLineSeries({ color: '#60a5fa', lineWidth: 2, title: 'EMA9' });
+            ema21Series = chart.addLineSeries({ color: '#c084fc', lineWidth: 2, title: 'EMA21' });
+
+            window.addEventListener('resize', () => {
+                chart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
+            });
+        }
+
+        // ===========================
+        // SWITCH PAIR & TIMEFRAME
+        // ===========================
+        function switchPair(sym) {
+            if (state.symbol === sym) return;
+            state.symbol = sym;
+            document.getElementById('chartPairTitle').textContent = `${sym}/USDT Perpetual`;
+            document.querySelectorAll('.pair-btn').forEach(b => {
+                b.className = b.id === `btn-${sym}`
+                    ? 'pair-btn px-3 py-1 rounded-md text-xs font-semibold bg-bgHover text-textPrimary transition'
+                    : 'pair-btn px-3 py-1 rounded-md text-xs font-semibold text-textSecondary hover:text-textPrimary transition';
+            });
+            loadInitialMarketData();
+        }
+
+        function switchTimeframe(tf) {
+            if (state.timeframe === tf) return;
+            state.timeframe = tf;
+            document.querySelectorAll('.tf-btn').forEach(b => {
+                b.className = b.id === `tf-${tf}`
+                    ? 'tf-btn px-2 py-1 rounded bg-bgHover text-textPrimary font-medium'
+                    : 'tf-btn px-2 py-1 rounded text-textSecondary hover:text-textPrimary font-medium';
+            });
+            loadInitialMarketData();
+        }
+
+        // ===========================
+        // INDIKATOR TEKNIKAL (EMA & RSI)
+        // ===========================
+        function calculateEMA(data, period) {
+            if (data.length < period) return [];
+            const k = 2 / (period + 1);
+            let ema = data.slice(0, period).reduce((s, d) => s + d.close, 0) / period;
+            const res = [{ time: data[period - 1].time, value: ema }];
+            for (let i = period; i < data.length; i++) {
+                ema = data[i].close * k + ema * (1 - k);
+                res.push({ time: data[i].time, value: ema });
+            }
+            return res;
+        }
+
+        function calculateRSI(data, period = 14) {
+            if (data.length <= period) return 50;
+            let gains = 0, losses = 0;
+            for (let i = data.length - period; i < data.length; i++) {
+                const diff = data[i].close - data[i - 1].close;
+                if (diff >= 0) gains += diff; else losses -= diff;
+            }
+            const avgGain = gains / period;
+            const avgLoss = losses / period;
+            if (avgLoss === 0) return 100;
+            return 100 - (100 / (1 + avgGain / avgLoss));
+        }
+
+        function updateIndicatorsAndChart() {
+            if (state.candles.length < 22) return;
+            const e9 = calculateEMA(state.candles, 9);
+            const e21 = calculateEMA(state.candles, 21);
+            const rsi = calculateRSI(state.candles, 14);
+
+            ema9Series.setData(e9);
+            ema21Series.setData(e21);
+
+            const lastE9 = e9[e9.length - 1]?.value;
+            const lastE21 = e21[e21.length - 1]?.value;
+
+            document.getElementById('valEma9').textContent = lastE9 ? formatPrice(lastE9) : '--';
+            document.getElementById('valEma21').textContent = lastE21 ? formatPrice(lastE21) : '--';
+            document.getElementById('valRsi').textContent = rsi.toFixed(1);
+
+            runAIBotAnalysis(lastE9, lastE21, rsi);
+        }
+
+        // ===========================
+        // MULTI-API (TANPA BINANCE): CRYPTOCOMPARE -> OKX -> BYBIT -> SIMULASI 24/7
+        // ===========================
+        async function fetchJson(url, timeoutMs = 4000) {
+            const ctrl = new AbortController();
+            const t = setTimeout(() => ctrl.abort(), timeoutMs);
+            try {
+                const r = await fetch(url, { signal: ctrl.signal });
+                clearTimeout(t);
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                return await r.json();
+            } catch (e) {
+                clearTimeout(t);
+                throw e;
+            }
+        }
+
+        async function fetchCandles(provider, sym, tf, limit = 100) {
+            if (provider === 'CRYPTOCOMPARE') {
+                const endpoint = tf === '1h' ? 'histohour' : 'histominute';
+                const agg = tf === '5m' ? 5 : tf === '15m' ? 15 : 1;
+                const j = await fetchJson(`https://min-api.cryptocompare.com/data/v2/${endpoint}?fsym=${sym}&tsym=USDT&limit=${limit}&aggregate=${agg}`);
+                if (j.Response !== 'Success' || !j.Data?.Data?.length) throw new Error('CryptoCompare error');
+                return j.Data.Data.map(d => ({ time: d.time, open: d.open, high: d.high, low: d.low, close: d.close }));
+            }
+            if (provider === 'OKX') {
+                const bar = tf === '1h' ? '1H' : tf;
+                const j = await fetchJson(`https://www.okx.com/api/v5/market/candles?instId=${sym}-USDT&bar=${bar}&limit=${limit}`);
+                if (j.code !== '0' || !j.data?.length) throw new Error('OKX error');
+                return j.data.map(d => ({
+                    time: Math.floor(Number(d[0]) / 1000),
+                    open: parseFloat(d[1]), high: parseFloat(d[2]), low: parseFloat(d[3]), close: parseFloat(d[4])
+                })).reverse();
+            }
+            if (provider === 'BYBIT') {
+                const iv = tf === '1m' ? '1' : tf === '5m' ? '5' : tf === '15m' ? '15' : '60';
+                const j = await fetchJson(`https://api.bybit.com/v5/market/kline?category=spot&symbol=${sym}USDT&interval=${iv}&limit=${limit}`);
+                if (j.retCode !== 0 || !j.result?.list?.length) throw new Error('Bybit error');
+                return j.result.list.map(d => ({
+                    time: Math.floor(Number(d[0]) / 1000),
+                    open: parseFloat(d[1]), high: parseFloat(d[2]), low: parseFloat(d[3]), close: parseFloat(d[4])
+                })).reverse();
+            }
+            throw new Error('Unknown provider');
+        }
+
+        function generateSimulatedCandles(sym, tf, count = 120) {
+            const tfSec = tf === '1m' ? 60 : tf === '5m' ? 300 : tf === '15m' ? 900 : 3600;
+            const now = Math.floor(Date.now() / 1000);
+            let price = BASE_PRICES[sym] || 100;
+            const out = [];
+            for (let i = count; i >= 0; i--) {
+                const time = Math.floor((now - i * tfSec) / tfSec) * tfSec;
+                const vol = price * 0.002;
+                const open = price;
+                const close = Math.max(0.01, open + (Math.random() - 0.496) * vol * 2);
+                out.push({
+                    time, open,
+                    high: Math.max(open, close) + Math.random() * vol * 0.7,
+                    low: Math.min(open, close) - Math.random() * vol * 0.7,
+                    close
+                });
+                price = close;
+            }
+            return out;
+        }
+
+        function stepSimulatedMarket() {
+            if (!state.candles.length) state.candles = generateSimulatedCandles(state.symbol, state.timeframe, 120);
+            const tfSec = state.timeframe === '1m' ? 60 : state.timeframe === '5m' ? 300 : state.timeframe === '15m' ? 900 : 3600;
+            const bucket = Math.floor(Date.now() / 1000 / tfSec) * tfSec;
+            const last = state.candles[state.candles.length - 1];
+            const delta = (Math.random() - 0.498) * last.close * 0.0014;
+            const close = Math.max(0.01, last.close + delta);
+
+            let c;
+            if (last.time === bucket) {
+                c = { time: last.time, open: last.open, high: Math.max(last.high, close), low: Math.min(last.low, close), close };
+                state.candles[state.candles.length - 1] = c;
+            } else {
+                c = { time: bucket, open: last.close, high: Math.max(last.close, close), low: Math.min(last.close, close), close };
+                state.candles.push(c);
+                if (state.candles.length > 200) state.candles.shift();
+            }
+
+            applyNewPrice(c);
+        }
+
+        function applyNewPrice(candle) {
+            state.lastPrice = state.currentPrice || candle.close;
+            state.currentPrice = candle.close;
+            candleSeries.update(candle);
+            updateHeaderPriceFlash();
+            updateIndicatorsAndChart();
+            updateOpenPositionsPnL();
+
+            const first = state.candles[0]?.close || candle.close;
+            const chg = ((candle.close - first) / first) * 100;
+            const chgEl = document.getElementById('headerChange');
+            chgEl.textContent = `${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%`;
+            chgEl.className = `font-mono font-medium text-sm ${chg >= 0 ? 'text-accentGreen' : 'text-accentRed'}`;
+            const highs = state.candles.map(x => x.high);
+            const lows = state.candles.map(x => x.low);
+            document.getElementById('headerHigh').textContent = formatPrice(Math.max(...highs));
+            document.getElementById('headerLow').textContent = formatPrice(Math.min(...lows));
+        }
+
+        async function loadInitialMarketData() {
+            document.getElementById('chartLoading').classList.remove('hidden');
+            const providers = ['CRYPTOCOMPARE', 'OKX', 'BYBIT'];
+            for (const p of providers) {
+                try {
+                    const candles = await fetchCandles(p, state.symbol, state.timeframe, 100);
+                    activeProvider = p;
+                    isSimulatedMode = false;
+                    state.candles = candles;
+                    candleSeries.setData(candles);
+                    state.currentPrice = candles[candles.length - 1].close;
+                    updateIndicatorsAndChart();
+                    chart.timeScale().fitContent();
+                    setStatus(true, `Live ${p} (${state.symbol}/USDT)`);
+                    addLog(`Terhubung ke API ${p} untuk ${state.symbol}/USDT.`, 'info');
+                    document.getElementById('chartLoading').classList.add('hidden');
+                    return;
+                } catch (e) {}
+            }
+
+            isSimulatedMode = true;
+            state.candles = generateSimulatedCandles(state.symbol, state.timeframe, 120);
+            candleSeries.setData(state.candles);
+            state.currentPrice = state.candles[state.candles.length - 1].close;
+            updateIndicatorsAndChart();
+            chart.timeScale().fitContent();
+            setStatus(true, `Live 24/7 Engine (${state.symbol}/USDT)`);
+            addLog('API eksternal dibatasi jaringan. Mengaktifkan Live Market Engine 24/7 agar bot tetap berjalan.', 'warn');
+            document.getElementById('chartLoading').classList.add('hidden');
+        }
+
+        function startLiveLoop() {
+            if (pollInterval) clearInterval(pollInterval);
+            pollInterval = setInterval(async () => {
+                if (isSimulatedMode) {
+                    stepSimulatedMarket();
+                    return;
+                }
+                try {
+                    const data = await fetchCandles(activeProvider, state.symbol, state.timeframe, 2);
+                    if (data.length) {
+                        const c = data[data.length - 1];
+                        const idx = state.candles.length - 1;
+                        if (idx >= 0 && state.candles[idx].time === c.time) state.candles[idx] = c;
+                        else { state.candles.push(c); if (state.candles.length > 200) state.candles.shift(); }
+                        applyNewPrice(c);
+                        setStatus(true, `Live ${activeProvider} (${state.symbol}/USDT)`);
+                    }
+                } catch (e) {
+                    isSimulatedMode = true;
+                    setStatus(true, `Live 24/7 Engine (${state.symbol}/USDT)`);
+                    addLog(`Koneksi ${activeProvider} terputus — beralih ke Live 24/7 Engine otomatis.`, 'warn');
+                    stepSimulatedMarket();
+                }
+            }, 2000);
+        }
+
+        function setStatus(online, text) {
+            document.getElementById('statusDot').className = `w-2 h-2 rounded-full ${online ? 'bg-accentGreen' : 'bg-accentRed'} pulse-dot`;
+            document.getElementById('statusText').textContent = text;
+        }
+
+        function updateHeaderPriceFlash() {
+            const pEl = document.getElementById('headerPrice');
+            const mEl = document.getElementById('mobilePrice');
+            const f = formatPrice(state.currentPrice);
+            pEl.textContent = f;
+            mEl.textContent = f;
+            if (state.currentPrice > state.lastPrice) pEl.className = 'font-mono font-bold text-lg text-accentGreen flash-green rounded px-1';
+            else if (state.currentPrice < state.lastPrice) pEl.className = 'font-mono font-bold text-lg text-accentRed flash-red rounded px-1';
+        }
+
+        // ===========================
+        // AI TRADING BOT ENGINE
+        // ===========================
+        function runAIBotAnalysis(ema9, ema21, rsi) {
+            if (!ema9 || !ema21) return;
+            const mode = document.getElementById('botMode').value;
+            const badge = document.getElementById('aiSignalBadge');
+            const reasonEl = document.getElementById('aiReasonText');
+
+            let signal = 'WAIT', reason = '';
+            if (mode === 'balanced') {
+                if (ema9 > ema21 && rsi > 45 && rsi < 68) {
+                    signal = 'LONG'; reason = `Trend bullish (EMA9 > EMA21), RSI sehat (${rsi.toFixed(1)}).`;
+                } else if (ema9 < ema21 && rsi < 55 && rsi > 32) {
+                    signal = 'SHORT'; reason = `Trend bearish (EMA9 < EMA21), RSI menurun (${rsi.toFixed(1)}).`;
+                } else {
+                    reason = `Pasar netral/jenuh (RSI ${rsi.toFixed(1)}). Menunggu momentum.`;
+                }
+            } else if (mode === 'aggressive') {
+                if (ema9 >= ema21 && rsi < 75) { signal = 'LONG'; reason = `Scalping LONG: momentum naik (RSI ${rsi.toFixed(1)}).`; }
+                else if (ema9 < ema21 && rsi > 25) { signal = 'SHORT'; reason = `Scalping SHORT: momentum turun (RSI ${rsi.toFixed(1)}).`; }
+                else { reason = `RSI ekstrem (${rsi.toFixed(1)}).`; }
+            } else {
+                if (ema9 > ema21 && rsi < 42) { signal = 'LONG'; reason = `Konservatif LONG: Buy on Dip (RSI ${rsi.toFixed(1)}).`; }
+                else if (ema9 < ema21 && rsi > 58) { signal = 'SHORT'; reason = `Konservatif SHORT: Sell on Rally (RSI ${rsi.toFixed(1)}).`; }
+                else { reason = `Menunggu area pullback aman (RSI ${rsi.toFixed(1)}).`; }
+            }
+
+            badge.textContent = signal === 'LONG' ? 'STRONG BUY / LONG' : signal === 'SHORT' ? 'STRONG SELL / SHORT' : 'WAIT / NETRAL';
+            badge.className = `px-2 py-0.5 rounded font-mono font-bold ${signal === 'LONG' ? 'bg-accentGreen/20 text-accentGreen' : signal === 'SHORT' ? 'bg-accentRed/20 text-accentRed' : 'bg-bgHover text-textSecondary'}`;
+            reasonEl.textContent = reason;
+
+            updatePredictionUI(ema9, ema21, rsi);
+
+            const hasPos = state.positions.some(p => p.symbol === state.symbol);
+            const now = Date.now();
+            if (state.botActive && signal !== 'WAIT' && !hasPos && (now - state.lastBotTradeTime > 8000)) {
+                const margin = parseFloat(document.getElementById('botMargin').value) || 500;
+                const leverage = parseInt(document.getElementById('botLeverage').value) || 10;
+                const tp = parseFloat(document.getElementById('botTp').value) || 1.2;
+                const sl = parseFloat(document.getElementById('botSl').value) || 0.6;
+                if (margin <= state.balance) {
+                    openPosition(signal, margin, leverage, tp, sl, 'AI BOT');
+                    state.lastBotTradeTime = now;
+                }
+            }
+        }
+
+        function toggleBot() {
+            state.botActive = !state.botActive;
+            const btn = document.getElementById('botToggleBtn');
+            const dot = document.getElementById('botStatusDot');
+            const txt = document.getElementById('botStatusText');
+            if (state.botActive) {
+                btn.className = 'px-4 py-1.5 rounded-lg font-bold text-xs transition flex items-center gap-1.5 bg-accentRed text-white hover:brightness-110 shadow-md';
+                btn.innerHTML = `<i data-lucide="square" class="w-3.5 h-3.5 fill-current"></i><span>HENTIKAN BOT</span>`;
+                dot.className = 'w-2 h-2 rounded-full bg-accentGreen pulse-dot';
+                txt.textContent = 'BERJALAN 24 JAM';
+                txt.className = 'font-semibold text-accentGreen';
+                addLog(`AI Trading Bot DIAKTIFKAN pada ${state.symbol}/USDT.`, 'buy');
+                showToast('AI Trading Bot Aktif 24 Jam!', 'success');
+            } else {
+                btn.className = 'px-4 py-1.5 rounded-lg font-bold text-xs transition flex items-center gap-1.5 bg-accentGreen text-bgMain hover:brightness-110 shadow-md';
+                btn.innerHTML = `<i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i><span>AKTIFKAN BOT</span>`;
+                dot.className = 'w-2 h-2 rounded-full bg-textSecondary';
+                txt.textContent = 'STANDBY';
+                txt.className = 'font-semibold text-textSecondary';
+                addLog('AI Trading Bot DIHENTIKAN.', 'warn');
+            }
+            lucide.createIcons();
+        }
+
+        // ===========================
+        // TRADING & POSISI
+        // ===========================
+        function openManualTrade(side) {
+            const margin = parseFloat(document.getElementById('manualMargin').value) || 250;
+            const leverage = parseInt(document.getElementById('manualLeverage').value) || 10;
+            const tp = parseFloat(document.getElementById('botTp').value) || 1.2;
+            const sl = parseFloat(document.getElementById('botSl').value) || 0.6;
+            if (margin > state.balance || margin <= 0) { showToast('Saldo tidak mencukupi!', 'error'); return; }
+            openPosition(side, margin, leverage, tp, sl, 'MANUAL');
+        }
+
+        function openPosition(side, margin, leverage, tpPct, slPct, source) {
+            if (!state.currentPrice) return;
+            const entry = state.currentPrice;
+            const tpPrice = side === 'LONG' ? entry * (1 + tpPct / 100) : entry * (1 - tpPct / 100);
+            const slPrice = side === 'LONG' ? entry * (1 - slPct / 100) : entry * (1 + slPct / 100);
+            state.balance -= margin;
+            state.positions.push({ id: 'POS-' + Date.now(), symbol: state.symbol, side, margin, leverage, entryPrice: entry, tpPrice, slPrice, source });
+            addLog(`[${source}] ${side} ${state.symbol}/USDT (${leverage}x) @ ${formatPrice(entry)}`, side === 'LONG' ? 'buy' : 'sell');
+            renderPositions(); updateWalletUI(); saveState();
+        }
+
+        function updateOpenPositionsPnL() {
+            let totalUnrealized = 0;
+            for (let i = state.positions.length - 1; i >= 0; i--) {
+                const pos = state.positions[i];
+                if (pos.symbol !== state.symbol) continue;
+                const diffPct = (state.currentPrice - pos.entryPrice) / pos.entryPrice;
+                const pnl = (pos.side === 'LONG' ? diffPct : -diffPct) * pos.margin * pos.leverage;
+                totalUnrealized += pnl;
+
+                if (pos.side === 'LONG' && state.currentPrice >= pos.tpPrice) closePosition(pos.id, 'TAKE PROFIT');
+                else if (pos.side === 'LONG' && state.currentPrice <= pos.slPrice) closePosition(pos.id, 'STOP LOSS');
+                else if (pos.side === 'SHORT' && state.currentPrice <= pos.tpPrice) closePosition(pos.id, 'TAKE PROFIT');
+                else if (pos.side === 'SHORT' && state.currentPrice >= pos.slPrice) closePosition(pos.id, 'STOP LOSS');
+            }
+            renderPositions();
+            updateWalletUI(totalUnrealized);
+        }
+
+        function closePosition(posId, reason = 'MANUAL') {
+            const idx = state.positions.findIndex(p => p.id === posId);
+            if (idx === -1) return;
+            const pos = state.positions[idx];
+            const diffPct = (state.currentPrice - pos.entryPrice) / pos.entryPrice;
+            const pnl = (pos.side === 'LONG' ? diffPct : -diffPct) * pos.margin * pos.leverage;
+            state.balance += pos.margin + pnl;
+            state.totalTrades += 1;
+            if (pnl > 0) state.winningTrades += 1;
+            state.realizedPnlTotal += pnl;
+            state.history.unshift({ time: new Date().toLocaleTimeString('id-ID', { hour12: false }), symbol: pos.symbol, side: pos.side, entryPrice: pos.entryPrice, exitPrice: state.currentPrice, source: `${pos.source} (${reason})`, pnl });
+            state.positions.splice(idx, 1);
+            addLog(`Tutup ${pos.side} ${pos.symbol} (${reason}) | PnL: ${pnl >= 0 ? '+' : ''}${formatUSD(pnl)}`, pnl >= 0 ? 'buy' : 'sell');
+            renderPositions(); renderHistory(); updateWalletUI(); saveState();
+        }
+
+        // ===========================
+        // RENDER & HELPERS
+        // ===========================
+        function renderPositions() {
+            const tbody = document.getElementById('positionsBody');
+            document.getElementById('posCount').textContent = state.positions.length;
+            if (state.positions.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" class="py-10 text-center text-textSecondary font-sans">Belum ada posisi terbuka. Aktifkan <b>AI Bot</b> atau buka posisi manual.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = state.positions.map(p => {
+                const cur = p.symbol === state.symbol ? state.currentPrice : p.entryPrice;
+                const diffPct = (cur - p.entryPrice) / p.entryPrice;
+                const pnl = (p.side === 'LONG' ? diffPct : -diffPct) * p.margin * p.leverage;
+                const roe = (pnl / p.margin) * 100;
+                const sideColor = p.side === 'LONG' ? 'text-accentGreen' : 'text-accentRed';
+                const pnlColor = pnl >= 0 ? 'text-accentGreen' : 'text-accentRed';
+                return `<tr class="hover:bg-bgHover/50 transition">
+                    <td class="py-2.5 px-4 font-bold ${sideColor}">${p.symbol}/USDT <span class="text-[10px] px-1 py-0.5 rounded bg-bgMain border border-borderSubtle">${p.side} ${p.leverage}x</span></td>
+                    <td class="py-2.5 px-3">${formatUSD(p.margin)}</td>
+                    <td class="py-2.5 px-3">${formatPrice(p.entryPrice)}</td>
+                    <td class="py-2.5 px-3">${formatPrice(cur)}</td>
+                    <td class="py-2.5 px-3 text-[11px]"><span class="text-accentGreen">${formatPrice(p.tpPrice)}</span> / <span class="text-accentRed">${formatPrice(p.slPrice)}</span></td>
+                    <td class="py-2.5 px-3 font-bold ${pnlColor}">${pnl >= 0 ? '+' : ''}${formatUSD(pnl)} (${roe >= 0 ? '+' : ''}${roe.toFixed(1)}%)</td>
+                    <td class="py-2.5 px-4 text-right"><button onclick="closePosition('${p.id}', 'MANUAL')" class="px-2.5 py-1 rounded bg-bgMain border border-borderSubtle hover:bg-accentRed hover:text-white text-[11px] font-sans transition">Tutup</button></td>
+                </tr>`;
+            }).join('');
+        }
+
+        function renderHistory() {
+            const tbody = document.getElementById('historyBody');
+            document.getElementById('histCount').textContent = state.history.length;
+            if (state.history.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="py-10 text-center text-textSecondary font-sans">Belum ada riwayat transaksi.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = state.history.slice(0, 30).map(h => {
+                const pnlColor = h.pnl >= 0 ? 'text-accentGreen' : 'text-accentRed';
+                const sideColor = h.side === 'LONG' ? 'text-accentGreen' : 'text-accentRed';
+                return `<tr class="hover:bg-bgHover/50 transition">
+                    <td class="py-2 px-4 text-textSecondary">${h.time}</td>
+                    <td class="py-2 px-3 font-bold ${sideColor}">${h.symbol}/USDT ${h.side}</td>
+                    <td class="py-2 px-3">${formatPrice(h.entryPrice)} → ${formatPrice(h.exitPrice)}</td>
+                    <td class="py-2 px-3 text-textSecondary font-sans text-[11px]">${h.source}</td>
+                    <td class="py-2 px-4 text-right font-bold ${pnlColor}">${h.pnl >= 0 ? '+' : ''}${formatUSD(h.pnl)}</td>
+                </tr>`;
+            }).join('');
+        }
+
+        function updateWalletUI(unrealized = 0) {
+            const used = state.positions.reduce((s, p) => s + p.margin, 0);
+            document.getElementById('walletEquity').textContent = formatUSD(state.balance + used + unrealized);
+            document.getElementById('availBalance').textContent = formatUSD(state.balance);
+            document.getElementById('statWinRate').textContent = `${state.totalTrades ? ((state.winningTrades / state.totalTrades) * 100).toFixed(1) : '0'}%`;
+            const pnlEl = document.getElementById('statTotalPnl');
+            pnlEl.textContent = `${state.realizedPnlTotal >= 0 ? '+' : ''}${formatUSD(state.realizedPnlTotal)}`;
+            pnlEl.className = `font-semibold ${state.realizedPnlTotal >= 0 ? 'text-accentGreen' : 'text-accentRed'}`;
+        }
+
+        function switchBotPanel(tab) {
+            const isConfig = tab === 'config';
+            document.getElementById('botPanel-config').classList.toggle('hidden', !isConfig);
+            document.getElementById('botPanel-plan').classList.toggle('hidden', isConfig);
+            document.getElementById('botTab-config').className = isConfig
+                ? 'flex-1 py-1.5 rounded-md bg-bgHover text-textPrimary transition'
+                : 'flex-1 py-1.5 rounded-md text-textSecondary hover:text-textPrimary transition';
+            document.getElementById('botTab-plan').className = !isConfig
+                ? 'flex-1 py-1.5 rounded-md bg-bgHover text-textPrimary transition flex items-center justify-center gap-1'
+                : 'flex-1 py-1.5 rounded-md text-textSecondary hover:text-textPrimary transition flex items-center justify-center gap-1';
+        }
+
+        function updatePredictionUI(ema9, ema21, rsi) {
+            if (!state.candles.length || !ema9 || !ema21) return;
+            const recent = state.candles.slice(-20);
+            const support = Math.min(...recent.map(c => c.low));
+            const resistance = Math.max(...recent.map(c => c.high));
+            const price = state.currentPrice || state.candles[state.candles.length - 1].close;
+            const tpPct = parseFloat(document.getElementById('botTp').value) || 1.2;
+            const slPct = parseFloat(document.getElementById('botSl').value) || 0.6;
+            const trendDiffPct = ((ema9 - ema21) / ema21) * 100;
+            const absTrend = Math.min(Math.abs(trendDiffPct) * 80, 35);
+
+            let bias = 'NETRAL / SIDEWAYS';
+            let biasClass = 'bg-bgHover text-textSecondary';
+            let confidence = 50;
+            let target = price;
+            let plan = `Harga bergerak di area konsolidasi (${formatPrice(support)} – ${formatPrice(resistance)}). Bot menunggu breakout atau persilangan EMA9/EMA21.`;
+
+            if (ema9 > ema21) {
+                bias = rsi > 70 ? 'BULLISH (JENUH BELI)' : 'BULLISH';
+                biasClass = 'bg-accentGreen/20 text-accentGreen';
+                confidence = Math.min(95, Math.round(55 + absTrend + (rsi > 50 && rsi < 68 ? 10 : 0)));
+                target = price * (1 + tpPct / 100);
+                plan = rsi > 70
+                    ? `Trend naik tetapi RSI jenuh beli (${rsi.toFixed(1)}). Bot berencana menunggu koreksi sehat ke sekitar EMA9 (${formatPrice(ema9)}) sebelum entry LONG baru.`
+                    : `Rencana LONG: Target TP di ${formatPrice(target)}, SL di ${formatPrice(price * (1 - slPct / 100))}. Pertahankan bias bullish selama harga di atas support ${formatPrice(support)}.`;
+            } else if (ema9 < ema21) {
+                bias = rsi < 30 ? 'BEARISH (JENUH JUAL)' : 'BEARISH';
+                biasClass = 'bg-accentRed/20 text-accentRed';
+                confidence = Math.min(95, Math.round(55 + absTrend + (rsi < 50 && rsi > 32 ? 10 : 0)));
+                target = price * (1 - tpPct / 100);
+                plan = rsi < 30
+                    ? `Trend turun tetapi RSI jenuh jual (${rsi.toFixed(1)}). Bot waspada pantulan naik di support ${formatPrice(support)} sebelum membuka SHORT baru.`
+                    : `Rencana SHORT: Target TP di ${formatPrice(target)}, SL di ${formatPrice(price * (1 + slPct / 100))}. Pertahankan bias bearish selama di bawah resistance ${formatPrice(resistance)}.`;
+            }
+
+            const biasEl = document.getElementById('predBias');
+            biasEl.textContent = bias;
+            biasEl.className = `font-mono font-bold px-2 py-0.5 rounded ${biasClass}`;
+            document.getElementById('predConfidenceText').textContent = `${confidence}%`;
+            document.getElementById('predConfidenceBar').style.width = `${confidence}%`;
+            document.getElementById('predConfidenceBar').className = `h-full transition-all duration-500 ${ema9 > ema21 ? 'bg-accentGreen' : ema9 < ema21 ? 'bg-accentRed' : 'bg-accentYellow'}`;
+            document.getElementById('predSupport').textContent = formatPrice(support);
+            document.getElementById('predTarget').textContent = formatPrice(target);
+            document.getElementById('predResistance').textContent = formatPrice(resistance);
+            document.getElementById('predPlanText').textContent = plan;
+        }
+
+        function switchTab(tab) {
+            const isPos = tab === 'positions';
+            document.getElementById('panel-positions').classList.toggle('hidden', !isPos);
+            document.getElementById('panel-history').classList.toggle('hidden', isPos);
+            document.getElementById('tab-positions').className = isPos ? 'py-3 text-sm font-semibold text-accentYellow border-b-2 border-accentYellow flex items-center gap-1.5' : 'py-3 text-sm font-semibold text-textSecondary hover:text-textPrimary border-b-2 border-transparent flex items-center gap-1.5';
+            document.getElementById('tab-history').className = !isPos ? 'py-3 text-sm font-semibold text-accentYellow border-b-2 border-accentYellow' : 'py-3 text-sm font-semibold text-textSecondary hover:text-textPrimary border-b-2 border-transparent';
+        }
+
+        function resetDemoAccount() {
+            state.balance = INITIAL_BALANCE; state.positions = []; state.history = [];
+            state.totalTrades = 0; state.winningTrades = 0; state.realizedPnlTotal = 0;
+            saveState(); renderPositions(); renderHistory(); updateWalletUI();
+            addLog('Saldo akun demo direset ke $10,000.00.', 'warn');
+        }
+
+        function addLog(msg, type = 'info') {
+            const c = document.getElementById('botLogContainer');
+            const color = type === 'buy' ? 'text-accentGreen' : type === 'sell' ? 'text-accentRed' : type === 'warn' ? 'text-accentYellow' : 'text-textSecondary';
+            const div = document.createElement('div');
+            div.className = color;
+            div.textContent = `[${new Date().toLocaleTimeString('id-ID', { hour12: false })}] ${msg}`;
+            c.prepend(div);
+            while (c.children.length > 60) c.removeChild(c.lastChild);
+        }
+
+        function clearLogs() { document.getElementById('botLogContainer').innerHTML = ''; }
+
+        function showToast(msg, type = 'info') {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.className = `fixed bottom-4 right-4 z-50 px-4 py-3 rounded-xl bg-bgCard border shadow-2xl text-xs font-medium ${type === 'success' ? 'border-accentGreen text-accentGreen' : type === 'error' ? 'border-accentRed text-accentRed' : 'border-borderSubtle text-textPrimary'}`;
+            setTimeout(() => t.classList.add('hidden'), 3000);
+        }
+
+        function formatPrice(p) {
+            if (!p || isNaN(p)) return '--';
+            return p >= 1000 ? p.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : p.toFixed(2);
+        }
+
+        function formatUSD(v) {
+            return '$' + Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            loadSavedState();
+            initChart();
+            renderPositions();
+            renderHistory();
+            updateWalletUI();
+            loadInitialMarketData();
+            startLiveLoop();
+        });
+    </script>
+</body>
+</html>

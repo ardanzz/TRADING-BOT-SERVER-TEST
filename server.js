@@ -152,4 +152,3 @@ botTick();
 app.listen(PORT, () => {
     addLog(`Server berjalan di port ${PORT}`);
 });
-```eof

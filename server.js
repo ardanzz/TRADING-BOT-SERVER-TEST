@@ -297,7 +297,12 @@ app.post('/api/toggle', (req, res) => {
 });
 
 app.get('/', (req, res) => {
-    res.send(`CryptoBot Pro 24/7 Server AKTIF! Cek status di <a href="/api/status">/api/status</a>`);
+    const indexPath = path.join(__dirname, 'index.html');
+    if (fs.existsSync(indexPath)) {
+        res.sendFile(indexPath);
+    } else {
+        res.send(`CryptoBot Pro 24/7 Server AKTIF! Cek status di <a href="/api/status">/api/status</a>`);
+    }
 });
 
 // Mulai server & loop bot

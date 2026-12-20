@@ -417,6 +417,7 @@
             candles: [],
             currentPrice: 0,
             lastPrice: 0,
+            serverPrice: 0,
             balance: INITIAL_BALANCE,
             positions: [],
             history: [],
@@ -462,21 +463,38 @@
             } catch (e) {}
         }
 
-        // Sinkronisasi state bot dari server Railway agar sama di semua browser/HP
         async function syncStateFromServer() {
             try {
-                const res = await fetch(`${API_BASE}/api/status`);
+                const res = await fetch(`${API_BASE}/api/status?_t=${Date.now()}`);
                 if (!res.ok) return;
                 const data = await res.json();
-                if (!data.ok || !data.state) return;
+                if (!data || !data.ok || !data.state) return;
                 const s = data.state;
 
+                if (typeof s.currentPrice === 'number' && s.currentPrice > 0) {
+                    state.serverPrice = s.currentPrice;
+                }
                 if (typeof s.balance === 'number') state.balance = s.balance;
                 if (Array.isArray(s.positions)) state.positions = s.positions;
                 if (Array.isArray(s.history)) state.history = s.history;
                 state.totalTrades = s.totalTrades || 0;
                 state.winningTrades = s.winningTrades || 0;
                 state.realizedPnlTotal = s.realizedPnlTotal || 0;
+
+                // Update badge Pembacaan Sinyal AI agar tidak stuck di "MENGANALISIS..."
+                const badge = document.getElementById('aiSignalBadge');
+                const reasonEl = document.getElementById('aiReasonText');
+                if (badge && s.lastSignal) {
+                    badge.textContent = s.lastSignal;
+                    badge.className = s.lastSignal === 'LONG'
+                        ? 'px-2 py-0.5 rounded font-mono font-bold bg-accentGreen/20 text-accentGreen'
+                        : s.lastSignal === 'SHORT'
+                            ? 'px-2 py-0.5 rounded font-mono font-bold bg-accentRed/20 text-accentRed'
+                            : 'px-2 py-0.5 rounded font-mono font-bold bg-bgHover text-textSecondary';
+                }
+                if (reasonEl && s.lastReason) {
+                    reasonEl.textContent = s.lastReason;
+                }
 
                 if (typeof s.botActive === 'boolean' && s.botActive !== state.botActive) {
                     state.botActive = s.botActive;
@@ -603,7 +621,9 @@
                 return;
             }
             tbody.innerHTML = state.positions.map(p => {
-                const cur = p.symbol === state.symbol ? state.currentPrice : p.entryPrice;
+                const cur = p.symbol === state.symbol
+                    ? state.currentPrice
+                    : (p.symbol === 'BTC' && state.serverPrice > 0 ? state.serverPrice : p.entryPrice);
                 const diffPct = (cur - p.entryPrice) / p.entryPrice;
                 const pnl = (p.side === 'LONG' ? diffPct : -diffPct) * p.margin * p.leverage;
                 const roe = (pnl / p.margin) * 100;
@@ -852,12 +872,12 @@
             }
         }
 
-        async function loadInitialMarketData() {
+        async function loadInitialMarketData(isSilent = false) {
             const loading = document.getElementById('chartLoading');
-            if (loading) loading.classList.remove('hidden');
+            if (loading && !isSilent) loading.classList.remove('hidden');
 
             try {
-                const res = await fetch(`${API_BASE}/api/candles?symbol=${state.symbol}&tf=${state.timeframe}&limit=100`);
+                const res = await fetch(`${API_BASE}/api/candles?symbol=${state.symbol}&tf=${state.timeframe}&limit=100&_t=${Date.now()}`);
                 if (!res.ok) throw new Error('Proxy server tidak merespons');
                 const data = await res.json();
                 if (!data.ok || !Array.isArray(data.candles) || !data.candles.length) {
@@ -873,7 +893,7 @@
                 const ema21Data = calcEMASeries(state.candles, 21);
                 if (ema9Series) ema9Series.setData(ema9Data);
                 if (ema21Series) ema21Series.setData(ema21Data);
-                if (chart) chart.timeScale().fitContent();
+                if (chart && !isSilent) chart.timeScale().fitContent();
 
                 const lastEma9 = ema9Data.length ? ema9Data[ema9Data.length - 1].value : null;
                 const lastEma21 = ema21Data.length ? ema21Data[ema21Data.length - 1].value : null;
@@ -889,14 +909,14 @@
             } catch (err) {
                 addLog(`Gagal memuat chart dari server: ${err.message}`, 'warn');
             } finally {
-                if (loading) loading.classList.add('hidden');
+                if (loading && !isSilent) loading.classList.add('hidden');
             }
         }
 
         function startLiveLoop() {
             if (pollInterval) clearInterval(pollInterval);
             pollInterval = setInterval(async () => {
-                await loadInitialMarketData();
+                await loadInitialMarketData(true);
             }, 5000);
         }
 
@@ -908,17 +928,34 @@
             });
             const activeBtn = document.getElementById('btn-' + sym);
             if (activeBtn) activeBtn.className = 'pair-btn px-3 py-1 rounded-md text-xs font-semibold bg-bgHover text-textPrimary transition';
+            // Sinkronkan koin pilihan ke server agar bot ikut pindah ke koin yang dipilih
+            fetch(`${API_BASE}/api/config`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ symbol: sym })
+            }).catch(() => {});
             loadInitialMarketData();
         }
-
-        function switchTimeframe(tf) {
-            state.timeframe = tf;
-            document.querySelectorAll('.tf-btn').forEach(b => {
-                b.className = 'tf-btn px-2 py-1 rounded text-textSecondary hover:text-textPrimary font-medium';
-            });
-            const activeBtn = document.getElementById('tf-' + tf);
-            if (activeBtn) activeBtn.className = 'tf-btn px-2 py-1 rounded bg-bgHover text-textPrimary font-medium';
-            loadInitialMarketData();
+        async function toggleBot() {
+            state.botActive = !state.botActive;
+            updateBotToggleUI();
+            try {
+                // Pastikan koin & pengaturan terbaru ikut dikirim ke server saat bot diaktifkan
+                await fetch(`${API_BASE}/api/config`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        symbol: state.symbol,
+                        marginPerTrade: parseFloat(document.getElementById('botMargin').value) || 500,
+                        leverage: parseInt(document.getElementById('botLeverage').value, 10) || 10,
+                        tpPct: parseFloat(document.getElementById('botTp').value) || 1.2,
+                        slPct: parseFloat(document.getElementById('botSl').value) || 0.6,
+                        mode: document.getElementById('botMode').value || 'balanced'
+                    })
+                });
+                await fetch(`${API_BASE}/api/toggle`, { method: 'POST' });
+            } catch (e) {}
+            addLog(state.botActive ? `Bot DIAKTIFKAN (${state.symbol}/USDT).` : 'Bot DIHENTIKAN.', state.botActive ? 'buy' : 'warn');
         }
 
         function openManualTrade(side) {

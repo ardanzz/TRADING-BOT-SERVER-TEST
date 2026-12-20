@@ -174,6 +174,34 @@
                     </div>
                 </div>
 
+                <!-- Statistik Win / Lose (24 Jam, 7 Hari, 30 Hari) dari Arsip Permanen -->
+                <div class="grid grid-cols-3 gap-2 px-4 py-2.5 border-b border-borderSubtle bg-bgMain/30 text-[11px] font-mono">
+                    <div class="bg-bgMain border border-borderSubtle rounded-lg px-3 py-2">
+                        <div class="text-textSecondary text-[10px] font-sans">24 Jam Terakhir</div>
+                        <div class="flex items-center justify-between mt-0.5">
+                            <span class="text-accentGreen font-bold">W: <span id="stat24hWin">0%</span></span>
+                            <span class="text-accentRed font-bold">L: <span id="stat24hLoss">0%</span></span>
+                        </div>
+                        <div class="text-[10px] text-textSecondary mt-0.5"><span id="stat24hCount">0</span> trade</div>
+                    </div>
+                    <div class="bg-bgMain border border-borderSubtle rounded-lg px-3 py-2">
+                        <div class="text-textSecondary text-[10px] font-sans">7 Hari Terakhir</div>
+                        <div class="flex items-center justify-between mt-0.5">
+                            <span class="text-accentGreen font-bold">W: <span id="stat7dWin">0%</span></span>
+                            <span class="text-accentRed font-bold">L: <span id="stat7dLoss">0%</span></span>
+                        </div>
+                        <div class="text-[10px] text-textSecondary mt-0.5"><span id="stat7dCount">0</span> trade</div>
+                    </div>
+                    <div class="bg-bgMain border border-borderSubtle rounded-lg px-3 py-2">
+                        <div class="text-textSecondary text-[10px] font-sans">30 Hari (1 Bulan)</div>
+                        <div class="flex items-center justify-between mt-0.5">
+                            <span class="text-accentGreen font-bold">W: <span id="stat30dWin">0%</span></span>
+                            <span class="text-accentRed font-bold">L: <span id="stat30dLoss">0%</span></span>
+                        </div>
+                        <div class="text-[10px] text-textSecondary mt-0.5"><span id="stat30dCount">0</span> trade</div>
+                    </div>
+                </div>
+
                 <div id="panel-positions" class="overflow-x-auto flex-1">
                     <table class="w-full text-left border-collapse">
                         <thead>
@@ -379,6 +407,9 @@
         const INITIAL_BALANCE = 10000;
         const BASE_PRICES = { BTC: 94500, ETH: 3320, SOL: 60, BNB: 680 };
         const STORAGE_KEY = 'cryptobot_pro_v2_state';
+        const API_BASE = (window.location.protocol === 'http:' || window.location.protocol === 'https:') && window.location.hostname.includes('railway.app')
+            ? ''
+            : 'https://trading-bot-server-test-production.up.railway.app';
 
         const state = {
             symbol: 'BTC',
@@ -431,338 +462,53 @@
             } catch (e) {}
         }
 
-        // ===========================
-        // INISIALISASI CHART
-        // ===========================
-        function initChart() {
-            const container = document.getElementById('chartContainer');
-            chart = LightweightCharts.createChart(container, {
-                layout: { background: { color: '#161a1e' }, textColor: '#848e9c' },
-                grid: { vertLines: { color: '#2b3139' }, horzLines: { color: '#2b3139' } },
-                crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
-                rightPriceScale: { borderColor: '#2b3139' },
-                timeScale: { borderColor: '#2b3139', timeVisible: true, secondsVisible: false }
-            });
-
-            candleSeries = chart.addCandlestickSeries({
-                upColor: '#0ecb81', downColor: '#f6465d',
-                borderVisible: false, wickUpColor: '#0ecb81', wickDownColor: '#f6465d'
-            });
-            ema9Series = chart.addLineSeries({ color: '#60a5fa', lineWidth: 2, title: 'EMA9' });
-            ema21Series = chart.addLineSeries({ color: '#c084fc', lineWidth: 2, title: 'EMA21' });
-
-            window.addEventListener('resize', () => {
-                chart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
-            });
-        }
-
-        // ===========================
-        // SWITCH PAIR & TIMEFRAME
-        // ===========================
-        function switchPair(sym) {
-            if (state.symbol === sym) return;
-            state.symbol = sym;
-            document.getElementById('chartPairTitle').textContent = `${sym}/USDT Perpetual`;
-            document.querySelectorAll('.pair-btn').forEach(b => {
-                b.className = b.id === `btn-${sym}`
-                    ? 'pair-btn px-3 py-1 rounded-md text-xs font-semibold bg-bgHover text-textPrimary transition'
-                    : 'pair-btn px-3 py-1 rounded-md text-xs font-semibold text-textSecondary hover:text-textPrimary transition';
-            });
-            loadInitialMarketData();
-        }
-
-        function switchTimeframe(tf) {
-            if (state.timeframe === tf) return;
-            state.timeframe = tf;
-            document.querySelectorAll('.tf-btn').forEach(b => {
-                b.className = b.id === `tf-${tf}`
-                    ? 'tf-btn px-2 py-1 rounded bg-bgHover text-textPrimary font-medium'
-                    : 'tf-btn px-2 py-1 rounded text-textSecondary hover:text-textPrimary font-medium';
-            });
-            loadInitialMarketData();
-        }
-
-        // ===========================
-        // INDIKATOR TEKNIKAL (EMA & RSI)
-        // ===========================
-        function calculateEMA(data, period) {
-            if (data.length < period) return [];
-            const k = 2 / (period + 1);
-            let ema = data.slice(0, period).reduce((s, d) => s + d.close, 0) / period;
-            const res = [{ time: data[period - 1].time, value: ema }];
-            for (let i = period; i < data.length; i++) {
-                ema = data[i].close * k + ema * (1 - k);
-                res.push({ time: data[i].time, value: ema });
-            }
-            return res;
-        }
-
-        function calculateRSI(data, period = 14) {
-            if (data.length <= period) return 50;
-            let gains = 0, losses = 0;
-            for (let i = data.length - period; i < data.length; i++) {
-                const diff = data[i].close - data[i - 1].close;
-                if (diff >= 0) gains += diff; else losses -= diff;
-            }
-            const avgGain = gains / period;
-            const avgLoss = losses / period;
-            if (avgLoss === 0) return 100;
-            return 100 - (100 / (1 + avgGain / avgLoss));
-        }
-
-        function updateIndicatorsAndChart() {
-            if (state.candles.length < 22) return;
-            const e9 = calculateEMA(state.candles, 9);
-            const e21 = calculateEMA(state.candles, 21);
-            const rsi = calculateRSI(state.candles, 14);
-
-            ema9Series.setData(e9);
-            ema21Series.setData(e21);
-
-            const lastE9 = e9[e9.length - 1]?.value;
-            const lastE21 = e21[e21.length - 1]?.value;
-
-            document.getElementById('valEma9').textContent = lastE9 ? formatPrice(lastE9) : '--';
-            document.getElementById('valEma21').textContent = lastE21 ? formatPrice(lastE21) : '--';
-            document.getElementById('valRsi').textContent = rsi.toFixed(1);
-
-            runAIBotAnalysis(lastE9, lastE21, rsi);
-        }
-
-        // ===========================
-        // MULTI-API (TANPA BINANCE): CRYPTOCOMPARE -> OKX -> BYBIT -> SIMULASI 24/7
-        // ===========================
-        async function fetchJson(url, timeoutMs = 4000) {
-            const ctrl = new AbortController();
-            const t = setTimeout(() => ctrl.abort(), timeoutMs);
+        // Sinkronisasi state bot dari server Railway agar sama di semua browser/HP
+        async function syncStateFromServer() {
             try {
-                const r = await fetch(url, { signal: ctrl.signal });
-                clearTimeout(t);
-                if (!r.ok) throw new Error(`HTTP ${r.status}`);
-                return await r.json();
-            } catch (e) {
-                clearTimeout(t);
-                throw e;
-            }
-        }
+                const res = await fetch(`${API_BASE}/api/status`);
+                if (!res.ok) return;
+                const data = await res.json();
+                if (!data.ok || !data.state) return;
+                const s = data.state;
 
-        async function fetchCandles(provider, sym, tf, limit = 100) {
-            if (provider === 'SERVER_PROXY') {
-                const j = await fetchJson(`/api/candles?symbol=${sym}&tf=${tf}&limit=${limit}`, 6000);
-                if (!j.ok || !Array.isArray(j.candles) || !j.candles.length) throw new Error('Server proxy error');
-                return j.candles;
-            }
-            if (provider === 'CRYPTOCOMPARE') {
-                const endpoint = tf === '1h' ? 'histohour' : 'histominute';
-                const agg = tf === '5m' ? 5 : tf === '15m' ? 15 : 1;
-                const j = await fetchJson(`https://min-api.cryptocompare.com/data/v2/${endpoint}?fsym=${sym}&tsym=USDT&limit=${limit}&aggregate=${agg}`);
-                if (j.Response !== 'Success' || !j.Data?.Data?.length) throw new Error('CryptoCompare error');
-                return j.Data.Data.map(d => ({ time: d.time, open: d.open, high: d.high, low: d.low, close: d.close }));
-            }
-            if (provider === 'OKX') {
-                const bar = tf === '1h' ? '1H' : tf;
-                const j = await fetchJson(`https://www.okx.com/api/v5/market/candles?instId=${sym}-USDT&bar=${bar}&limit=${limit}`);
-                if (j.code !== '0' || !j.data?.length) throw new Error('OKX error');
-                return j.data.map(d => ({
-                    time: Math.floor(Number(d[0]) / 1000),
-                    open: parseFloat(d[1]), high: parseFloat(d[2]), low: parseFloat(d[3]), close: parseFloat(d[4])
-                })).reverse();
-            }
-            if (provider === 'BYBIT') {
-                const iv = tf === '1m' ? '1' : tf === '5m' ? '5' : tf === '15m' ? '15' : '60';
-                const j = await fetchJson(`https://api.bybit.com/v5/market/kline?category=spot&symbol=${sym}USDT&interval=${iv}&limit=${limit}`);
-                if (j.retCode !== 0 || !j.result?.list?.length) throw new Error('Bybit error');
-                return j.result.list.map(d => ({
-                    time: Math.floor(Number(d[0]) / 1000),
-                    open: parseFloat(d[1]), high: parseFloat(d[2]), low: parseFloat(d[3]), close: parseFloat(d[4])
-                })).reverse();
-            }
-            throw new Error('Unknown provider');
-        }
+                if (typeof s.balance === 'number') state.balance = s.balance;
+                if (Array.isArray(s.positions)) state.positions = s.positions;
+                if (Array.isArray(s.history)) state.history = s.history;
+                state.totalTrades = s.totalTrades || 0;
+                state.winningTrades = s.winningTrades || 0;
+                state.realizedPnlTotal = s.realizedPnlTotal || 0;
 
-        function generateSimulatedCandles(sym, tf, count = 120) {
-            const tfSec = tf === '1m' ? 60 : tf === '5m' ? 300 : tf === '15m' ? 900 : 3600;
-            const now = Math.floor(Date.now() / 1000);
-            let price = BASE_PRICES[sym] || 100;
-            const out = [];
-            for (let i = count; i >= 0; i--) {
-                const time = Math.floor((now - i * tfSec) / tfSec) * tfSec;
-                const vol = price * 0.002;
-                const open = price;
-                const close = Math.max(0.01, open + (Math.random() - 0.496) * vol * 2);
-                out.push({
-                    time, open,
-                    high: Math.max(open, close) + Math.random() * vol * 0.7,
-                    low: Math.min(open, close) - Math.random() * vol * 0.7,
-                    close
-                });
-                price = close;
-            }
-            return out;
-        }
-
-        function stepSimulatedMarket() {
-            if (!state.candles.length) state.candles = generateSimulatedCandles(state.symbol, state.timeframe, 120);
-            const tfSec = state.timeframe === '1m' ? 60 : state.timeframe === '5m' ? 300 : state.timeframe === '15m' ? 900 : 3600;
-            const bucket = Math.floor(Date.now() / 1000 / tfSec) * tfSec;
-            const last = state.candles[state.candles.length - 1];
-            const delta = (Math.random() - 0.498) * last.close * 0.0014;
-            const close = Math.max(0.01, last.close + delta);
-
-            let c;
-            if (last.time === bucket) {
-                c = { time: last.time, open: last.open, high: Math.max(last.high, close), low: Math.min(last.low, close), close };
-                state.candles[state.candles.length - 1] = c;
-            } else {
-                c = { time: bucket, open: last.close, high: Math.max(last.close, close), low: Math.min(last.close, close), close };
-                state.candles.push(c);
-                if (state.candles.length > 200) state.candles.shift();
-            }
-
-            applyNewPrice(c);
-        }
-
-        function applyNewPrice(candle) {
-            state.lastPrice = state.currentPrice || candle.close;
-            state.currentPrice = candle.close;
-            candleSeries.update(candle);
-            updateHeaderPriceFlash();
-            updateIndicatorsAndChart();
-            updateOpenPositionsPnL();
-
-            const first = state.candles[0]?.close || candle.close;
-            const chg = ((candle.close - first) / first) * 100;
-            const chgEl = document.getElementById('headerChange');
-            chgEl.textContent = `${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%`;
-            chgEl.className = `font-mono font-medium text-sm ${chg >= 0 ? 'text-accentGreen' : 'text-accentRed'}`;
-            const highs = state.candles.map(x => x.high);
-            const lows = state.candles.map(x => x.low);
-            document.getElementById('headerHigh').textContent = formatPrice(Math.max(...highs));
-            document.getElementById('headerLow').textContent = formatPrice(Math.min(...lows));
-        }
-
-        async function loadInitialMarketData() {
-            document.getElementById('chartLoading').classList.remove('hidden');
-            const providers = ['SERVER_PROXY', 'CRYPTOCOMPARE', 'OKX', 'BYBIT'];
-            for (const p of providers) {
-                try {
-                    const candles = await fetchCandles(p, state.symbol, state.timeframe, 100);
-                    activeProvider = p;
-                    isSimulatedMode = false;
-                    state.candles = candles;
-                    candleSeries.setData(candles);
-                    state.currentPrice = candles[candles.length - 1].close;
-                    updateIndicatorsAndChart();
-                    chart.timeScale().fitContent();
-                    setStatus(true, `Live ${p} (${state.symbol}/USDT)`);
-                    addLog(`Terhubung ke API ${p} untuk ${state.symbol}/USDT.`, 'info');
-                    document.getElementById('chartLoading').classList.add('hidden');
-                    return;
-                } catch (e) {}
-            }
-
-            isSimulatedMode = true;
-            state.candles = generateSimulatedCandles(state.symbol, state.timeframe, 120);
-            candleSeries.setData(state.candles);
-            state.currentPrice = state.candles[state.candles.length - 1].close;
-            updateIndicatorsAndChart();
-            chart.timeScale().fitContent();
-            setStatus(true, `Live 24/7 Engine (${state.symbol}/USDT)`);
-            addLog('API eksternal dibatasi jaringan. Mengaktifkan Live Market Engine 24/7 agar bot tetap berjalan.', 'warn');
-            document.getElementById('chartLoading').classList.add('hidden');
-        }
-
-        function startLiveLoop() {
-            if (pollInterval) clearInterval(pollInterval);
-            pollInterval = setInterval(async () => {
-                if (isSimulatedMode) {
-                    stepSimulatedMarket();
-                    return;
+                if (typeof s.botActive === 'boolean' && s.botActive !== state.botActive) {
+                    state.botActive = s.botActive;
+                    updateBotToggleUI();
                 }
-                try {
-                    const data = await fetchCandles(activeProvider, state.symbol, state.timeframe, 2);
-                    if (data.length) {
-                        const c = data[data.length - 1];
-                        const idx = state.candles.length - 1;
-                        if (idx >= 0 && state.candles[idx].time === c.time) state.candles[idx] = c;
-                        else { state.candles.push(c); if (state.candles.length > 200) state.candles.shift(); }
-                        applyNewPrice(c);
-                        setStatus(true, `Live ${activeProvider} (${state.symbol}/USDT)`);
-                    }
-                } catch (e) {
-                    isSimulatedMode = true;
-                    setStatus(true, `Live 24/7 Engine (${state.symbol}/USDT)`);
-                    addLog(`Koneksi ${activeProvider} terputus — beralih ke Live 24/7 Engine otomatis.`, 'warn');
-                    stepSimulatedMarket();
+
+                if (data.stats) {
+                    updatePeriodStatsUI(data.stats);
                 }
-            }, 2000);
+
+                renderPositions();
+                renderHistory();
+                updateWalletUI();
+            } catch (e) {}
         }
 
-        function setStatus(online, text) {
-            document.getElementById('statusDot').className = `w-2 h-2 rounded-full ${online ? 'bg-accentGreen' : 'bg-accentRed'} pulse-dot`;
-            document.getElementById('statusText').textContent = text;
+        function updatePeriodStatsUI(stats) {
+            const set = (prefix, d) => {
+                if (!d) return;
+                const w = document.getElementById(prefix + 'Win');
+                const l = document.getElementById(prefix + 'Loss');
+                const c = document.getElementById(prefix + 'Count');
+                if (w) w.textContent = `${d.winRate}%`;
+                if (l) l.textContent = `${d.lossRate}%`;
+                if (c) c.textContent = d.total;
+            };
+            set('stat24h', stats.h24);
+            set('stat7d', stats.d7);
+            set('stat30d', stats.d30);
         }
 
-        function updateHeaderPriceFlash() {
-            const pEl = document.getElementById('headerPrice');
-            const mEl = document.getElementById('mobilePrice');
-            const f = formatPrice(state.currentPrice);
-            pEl.textContent = f;
-            mEl.textContent = f;
-            if (state.currentPrice > state.lastPrice) pEl.className = 'font-mono font-bold text-lg text-accentGreen flash-green rounded px-1';
-            else if (state.currentPrice < state.lastPrice) pEl.className = 'font-mono font-bold text-lg text-accentRed flash-red rounded px-1';
-        }
-
-        // ===========================
-        // AI TRADING BOT ENGINE
-        // ===========================
-        function runAIBotAnalysis(ema9, ema21, rsi) {
-            if (!ema9 || !ema21) return;
-            const mode = document.getElementById('botMode').value;
-            const badge = document.getElementById('aiSignalBadge');
-            const reasonEl = document.getElementById('aiReasonText');
-
-            let signal = 'WAIT', reason = '';
-            if (mode === 'balanced') {
-                if (ema9 > ema21 && rsi > 45 && rsi < 68) {
-                    signal = 'LONG'; reason = `Trend bullish (EMA9 > EMA21), RSI sehat (${rsi.toFixed(1)}).`;
-                } else if (ema9 < ema21 && rsi < 55 && rsi > 32) {
-                    signal = 'SHORT'; reason = `Trend bearish (EMA9 < EMA21), RSI menurun (${rsi.toFixed(1)}).`;
-                } else {
-                    reason = `Pasar netral/jenuh (RSI ${rsi.toFixed(1)}). Menunggu momentum.`;
-                }
-            } else if (mode === 'aggressive') {
-                if (ema9 >= ema21 && rsi < 75) { signal = 'LONG'; reason = `Scalping LONG: momentum naik (RSI ${rsi.toFixed(1)}).`; }
-                else if (ema9 < ema21 && rsi > 25) { signal = 'SHORT'; reason = `Scalping SHORT: momentum turun (RSI ${rsi.toFixed(1)}).`; }
-                else { reason = `RSI ekstrem (${rsi.toFixed(1)}).`; }
-            } else {
-                if (ema9 > ema21 && rsi < 42) { signal = 'LONG'; reason = `Konservatif LONG: Buy on Dip (RSI ${rsi.toFixed(1)}).`; }
-                else if (ema9 < ema21 && rsi > 58) { signal = 'SHORT'; reason = `Konservatif SHORT: Sell on Rally (RSI ${rsi.toFixed(1)}).`; }
-                else { reason = `Menunggu area pullback aman (RSI ${rsi.toFixed(1)}).`; }
-            }
-
-            badge.textContent = signal === 'LONG' ? 'STRONG BUY / LONG' : signal === 'SHORT' ? 'STRONG SELL / SHORT' : 'WAIT / NETRAL';
-            badge.className = `px-2 py-0.5 rounded font-mono font-bold ${signal === 'LONG' ? 'bg-accentGreen/20 text-accentGreen' : signal === 'SHORT' ? 'bg-accentRed/20 text-accentRed' : 'bg-bgHover text-textSecondary'}`;
-            reasonEl.textContent = reason;
-
-            updatePredictionUI(ema9, ema21, rsi);
-
-            const hasPos = state.positions.some(p => p.symbol === state.symbol);
-            const now = Date.now();
-            if (state.botActive && signal !== 'WAIT' && !hasPos && (now - state.lastBotTradeTime > 8000)) {
-                const margin = parseFloat(document.getElementById('botMargin').value) || 500;
-                const leverage = parseInt(document.getElementById('botLeverage').value) || 10;
-                const tp = parseFloat(document.getElementById('botTp').value) || 1.2;
-                const sl = parseFloat(document.getElementById('botSl').value) || 0.6;
-                if (margin <= state.balance) {
-                    openPosition(signal, margin, leverage, tp, sl, 'AI BOT');
-                    state.lastBotTradeTime = now;
-                }
-            }
-        }
-
-        function toggleBot() {
-            state.botActive = !state.botActive;
+        function updateBotToggleUI() {
             const btn = document.getElementById('botToggleBtn');
             const dot = document.getElementById('botStatusDot');
             const txt = document.getElementById('botStatusText');
@@ -772,29 +518,33 @@
                 dot.className = 'w-2 h-2 rounded-full bg-accentGreen pulse-dot';
                 txt.textContent = 'BERJALAN 24 JAM';
                 txt.className = 'font-semibold text-accentGreen';
-                addLog(`AI Trading Bot DIAKTIFKAN pada ${state.symbol}/USDT.`, 'buy');
-                showToast('AI Trading Bot Aktif 24 Jam!', 'success');
             } else {
                 btn.className = 'px-4 py-1.5 rounded-lg font-bold text-xs transition flex items-center gap-1.5 bg-accentGreen text-bgMain hover:brightness-110 shadow-md';
                 btn.innerHTML = `<i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i><span>AKTIFKAN BOT</span>`;
                 dot.className = 'w-2 h-2 rounded-full bg-textSecondary';
                 txt.textContent = 'STANDBY';
                 txt.className = 'font-semibold text-textSecondary';
-                addLog('AI Trading Bot DIHENTIKAN.', 'warn');
             }
             lucide.createIcons();
         }
+        async function toggleBot() {
+            state.botActive = !state.botActive;
+            updateBotToggleUI();
+            try {
+                await fetch(`${API_BASE}/api/toggle`, { method: 'POST' });
+            } catch (e) {}
+            addLog(state.botActive ? 'Bot DIAKTIFKAN.' : 'Bot DIHENTIKAN.', state.botActive ? 'buy' : 'warn');
+        }
 
-        // ===========================
-        // TRADING & POSISI
-        // ===========================
-        function openManualTrade(side) {
-            const margin = parseFloat(document.getElementById('manualMargin').value) || 250;
-            const leverage = parseInt(document.getElementById('manualLeverage').value) || 10;
-            const tp = parseFloat(document.getElementById('botTp').value) || 1.2;
-            const sl = parseFloat(document.getElementById('botSl').value) || 0.6;
-            if (margin > state.balance || margin <= 0) { showToast('Saldo tidak mencukupi!', 'error'); return; }
-            openPosition(side, margin, leverage, tp, sl, 'MANUAL');
+        async function resetDemoAccount() {
+            state.balance = INITIAL_BALANCE; state.positions = [];
+            state.totalTrades = 0; state.winningTrades = 0; state.realizedPnlTotal = 0;
+            saveState(); renderPositions(); renderHistory(); updateWalletUI();
+            addLog('Saldo akun demo direset ke $10,000.00 (riwayat trading tetap tersimpan).', 'warn');
+            try {
+                await fetch(`${API_BASE}/api/reset-balance`, { method: 'POST' });
+                syncStateFromServer();
+            } catch (e) {}
         }
 
         function openPosition(side, margin, leverage, tpPct, slPct, source) {
@@ -1003,6 +753,187 @@
             return '$' + Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         }
 
+        // ===========================
+        // CHART & LIVE MARKET DATA
+        // ===========================
+        function initChart() {
+            const container = document.getElementById('chartContainer');
+            if (!container || typeof LightweightCharts === 'undefined') return;
+
+            chart = LightweightCharts.createChart(container, {
+                layout: {
+                    background: { color: '#161a1e' },
+                    textColor: '#848e9c',
+                },
+                grid: {
+                    vertLines: { color: '#2b3139' },
+                    horzLines: { color: '#2b3139' },
+                },
+                crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+                rightPriceScale: { borderColor: '#2b3139' },
+                timeScale: { borderColor: '#2b3139', timeVisible: true, secondsVisible: false },
+            });
+
+            candleSeries = chart.addCandlestickSeries({
+                upColor: '#0ecb81',
+                downColor: '#f6465d',
+                borderVisible: false,
+                wickUpColor: '#0ecb81',
+                wickDownColor: '#f6465d',
+            });
+
+            ema9Series = chart.addLineSeries({ color: '#60a5fa', lineWidth: 2, title: 'EMA9' });
+            ema21Series = chart.addLineSeries({ color: '#c084fc', lineWidth: 2, title: 'EMA21' });
+
+            window.addEventListener('resize', () => {
+                chart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
+            });
+        }
+
+        function calcEMASeries(candles, period) {
+            if (!candles || candles.length < period) return [];
+            const k = 2 / (period + 1);
+            let sum = 0;
+            for (let i = 0; i < period; i++) sum += candles[i].close;
+            let ema = sum / period;
+            const res = [{ time: candles[period - 1].time, value: ema }];
+            for (let i = period; i < candles.length; i++) {
+                ema = candles[i].close * k + ema * (1 - k);
+                res.push({ time: candles[i].time, value: ema });
+            }
+            return res;
+        }
+
+        function calcRSI(candles, period = 14) {
+            if (!candles || candles.length <= period) return 50;
+            let gains = 0, losses = 0;
+            for (let i = candles.length - period; i < candles.length; i++) {
+                const diff = candles[i].close - candles[i - 1].close;
+                if (diff >= 0) gains += diff; else losses -= diff;
+            }
+            const avgGain = gains / period;
+            const avgLoss = losses / period;
+            if (avgLoss === 0) return 100;
+            return 100 - (100 / (1 + avgGain / avgLoss));
+        }
+
+        function updateHeaderTicker(candles, provider) {
+            if (!candles.length) return;
+            const last = candles[candles.length - 1];
+            const first = candles[0];
+            const high = Math.max(...candles.map(c => c.high));
+            const low = Math.min(...candles.map(c => c.low));
+            const chgPct = first.open ? ((last.close - first.open) / first.open) * 100 : 0;
+
+            state.lastPrice = state.currentPrice || last.close;
+            state.currentPrice = last.close;
+
+            const priceEl = document.getElementById('headerPrice');
+            if (priceEl) {
+                priceEl.textContent = formatPrice(last.close);
+                priceEl.className = `font-mono font-bold text-lg ${last.close >= state.lastPrice ? 'text-accentGreen' : 'text-accentRed'}`;
+            }
+            const mobEl = document.getElementById('mobilePrice');
+            if (mobEl) mobEl.textContent = formatPrice(last.close);
+
+            const chgEl = document.getElementById('headerChange');
+            if (chgEl) {
+                chgEl.textContent = `${chgPct >= 0 ? '+' : ''}${chgPct.toFixed(2)}%`;
+                chgEl.className = `font-mono font-medium text-sm ${chgPct >= 0 ? 'text-accentGreen' : 'text-accentRed'}`;
+            }
+            document.getElementById('headerHigh').textContent = formatPrice(high);
+            document.getElementById('headerLow').textContent = formatPrice(low);
+
+            const dot = document.getElementById('statusDot');
+            const stxt = document.getElementById('statusText');
+            if (dot && stxt) {
+                dot.className = 'w-2 h-2 rounded-full bg-accentGreen pulse-dot';
+                stxt.textContent = `Live: ${provider} (${state.symbol}/USDT)`;
+            }
+        }
+
+        async function loadInitialMarketData() {
+            const loading = document.getElementById('chartLoading');
+            if (loading) loading.classList.remove('hidden');
+
+            try {
+                const res = await fetch(`${API_BASE}/api/candles?symbol=${state.symbol}&tf=${state.timeframe}&limit=100`);
+                if (!res.ok) throw new Error('Proxy server tidak merespons');
+                const data = await res.json();
+                if (!data.ok || !Array.isArray(data.candles) || !data.candles.length) {
+                    throw new Error('Data candle kosong');
+                }
+
+                activeProvider = data.provider || 'SERVER';
+                isSimulatedMode = false;
+                state.candles = data.candles;
+
+                if (candleSeries) candleSeries.setData(state.candles);
+                const ema9Data = calcEMASeries(state.candles, 9);
+                const ema21Data = calcEMASeries(state.candles, 21);
+                if (ema9Series) ema9Series.setData(ema9Data);
+                if (ema21Series) ema21Series.setData(ema21Data);
+                if (chart) chart.timeScale().fitContent();
+
+                const lastEma9 = ema9Data.length ? ema9Data[ema9Data.length - 1].value : null;
+                const lastEma21 = ema21Data.length ? ema21Data[ema21Data.length - 1].value : null;
+                const rsi = calcRSI(state.candles, 14);
+
+                document.getElementById('valEma9').textContent = lastEma9 ? formatPrice(lastEma9) : '--';
+                document.getElementById('valEma21').textContent = lastEma21 ? formatPrice(lastEma21) : '--';
+                document.getElementById('valRsi').textContent = rsi.toFixed(1);
+
+                updateHeaderTicker(state.candles, activeProvider);
+                updatePredictionUI(lastEma9, lastEma21, rsi);
+                updateOpenPositionsPnL();
+            } catch (err) {
+                addLog(`Gagal memuat chart dari server: ${err.message}`, 'warn');
+            } finally {
+                if (loading) loading.classList.add('hidden');
+            }
+        }
+
+        function startLiveLoop() {
+            if (pollInterval) clearInterval(pollInterval);
+            pollInterval = setInterval(async () => {
+                await loadInitialMarketData();
+            }, 5000);
+        }
+
+        function switchPair(sym) {
+            state.symbol = sym;
+            document.getElementById('chartPairTitle').textContent = `${sym}/USDT Perpetual`;
+            document.querySelectorAll('.pair-btn').forEach(b => {
+                b.className = 'pair-btn px-3 py-1 rounded-md text-xs font-semibold text-textSecondary hover:text-textPrimary transition';
+            });
+            const activeBtn = document.getElementById('btn-' + sym);
+            if (activeBtn) activeBtn.className = 'pair-btn px-3 py-1 rounded-md text-xs font-semibold bg-bgHover text-textPrimary transition';
+            loadInitialMarketData();
+        }
+
+        function switchTimeframe(tf) {
+            state.timeframe = tf;
+            document.querySelectorAll('.tf-btn').forEach(b => {
+                b.className = 'tf-btn px-2 py-1 rounded text-textSecondary hover:text-textPrimary font-medium';
+            });
+            const activeBtn = document.getElementById('tf-' + tf);
+            if (activeBtn) activeBtn.className = 'tf-btn px-2 py-1 rounded bg-bgHover text-textPrimary font-medium';
+            loadInitialMarketData();
+        }
+
+        function openManualTrade(side) {
+            const margin = parseFloat(document.getElementById('manualMargin').value) || 250;
+            const lev = parseInt(document.getElementById('manualLeverage').value, 10) || 10;
+            const tpPct = parseFloat(document.getElementById('botTp').value) || 1.2;
+            const slPct = parseFloat(document.getElementById('botSl').value) || 0.6;
+            if (margin > state.balance) {
+                showToast('Saldo tidak mencukupi!', 'error');
+                return;
+            }
+            openPosition(side, margin, lev, tpPct, slPct, 'MANUAL');
+            showToast(`Posisi ${side} dibuka!`, 'success');
+        }
+
         window.addEventListener('DOMContentLoaded', () => {
             loadSavedState();
             initChart();
@@ -1011,6 +942,8 @@
             updateWalletUI();
             loadInitialMarketData();
             startLiveLoop();
+            syncStateFromServer();
+            setInterval(syncStateFromServer, 5000);
         });
     </script>
 </body>
